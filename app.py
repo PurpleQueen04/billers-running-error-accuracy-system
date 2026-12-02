@@ -8170,8 +8170,6 @@ def get_act_external_accuracy_summary(project_ids):
             )
             SELECT
                 er.period,
-                er.month,
-                er.record_date,
                 er.accuracy_type,
                 AVG(CAST(er.accuracy_value AS DOUBLE PRECISION)) AS accuracy
             FROM external_rows er
@@ -8188,8 +8186,8 @@ def get_act_external_accuracy_summary(project_ids):
     summaries = {}
     for row in rows:
         raw_period = normalize_text(row["period"])
-        raw_month = normalize_text(row["month"]) or raw_period
-        raw_date = normalize_text(row["record_date"])
+        raw_month = raw_period
+        raw_date = ""
 
         parsed_date = parse_date(raw_date)
         if parsed_date is not None:
