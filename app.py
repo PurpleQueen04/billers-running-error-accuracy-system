@@ -4232,7 +4232,15 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None):
             params.append(int(selected_project))
 
         if username:
-            conditions.append("LOWER(COALESCE(username, '')) = LOWER(?)")
+            # Include ACT's shared project-wide EXTERNAL rows for assigned ACT
+            # billers, while keeping their own rows for all other accuracy data.
+            conditions.append(
+                "(LOWER(COALESCE(username, '')) = LOWER(?) OR "
+                "(LOWER(TRIM(COALESCE(username, ''))) = '__act_project_wide__' "
+                "AND UPPER(TRIM(COALESCE(sheet, ''))) = 'EXTERNAL' "
+                "AND project_id IN (SELECT id FROM projects "
+                "WHERE UPPER(TRIM(COALESCE(project_name, ''))) = 'ACT')))"
+            )
             params.append(normalize_text(username))
 
         where_sql = " AND ".join(conditions)
@@ -4311,7 +4319,19 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None):
                 {period_expression} AS period_key,
                 {accuracy_type_expression} AS accuracy_kind,
                 SUM({audited_expression}) AS audited_total,
-                SUM({errors_expression}) AS errors_total
+                SUM({errors_expression}) AS errors_total,
+                AVG(
+                    CASE
+                        WHEN LOWER(TRIM(COALESCE(username, ''))) = '__act_project_wide__'
+                        THEN CAST(
+                            COALESCE(
+                                NULLIF(REPLACE(TRIM(COALESCE(accuracy_value, '')), ',', ''), ''),
+                                '0'
+                            ) AS DOUBLE PRECISION
+                        )
+                        ELSE NULL
+                    END
+                ) AS project_imported_accuracy
             FROM accuracy_records
             WHERE {aggregate_where}
             GROUP BY {period_expression}, {accuracy_type_expression}
@@ -4331,21 +4351,32 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None):
             continue
         totals = period_totals.setdefault(
             key,
-            {name: {"audited": 0.0, "errors": 0.0} for name in ("INTERNAL", "EXTERNAL_WC", "EXTERNAL_WOC")}
+            {
+                name: {"audited": 0.0, "errors": 0.0, "project_imported_accuracy": None}
+                for name in ("INTERNAL", "EXTERNAL_WC", "EXTERNAL_WOC")
+            }
         )
         totals[kind]["audited"] += number_value(row["audited_total"]) or 0
         totals[kind]["errors"] += number_value(row["errors_total"]) or 0
+        imported_accuracy = number_value(row["project_imported_accuracy"])
+        if imported_accuracy is not None:
+            totals[kind]["project_imported_accuracy"] = imported_accuracy
 
     labels = sorted(period_totals)
 
     def series(kind):
-        return [
-            calculate_weighted_accuracy(
-                period_totals[key][kind]["audited"],
-                period_totals[key][kind]["errors"]
-            )
-            for key in labels
-        ]
+        values = []
+        for key in labels:
+            totals = period_totals[key][kind]
+            # ACT project-wide EXTERNAL accuracy must use the exact imported
+            # workbook value, not a recalculation from audited/errors.
+            if kind in ("EXTERNAL_WC", "EXTERNAL_WOC") and totals["project_imported_accuracy"] is not None:
+                values.append(totals["project_imported_accuracy"])
+            else:
+                values.append(calculate_weighted_accuracy(
+                    totals["audited"], totals["errors"]
+                ))
+        return values
 
     return {
         "graph_projects": projects,
