@@ -4323,12 +4323,7 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None):
                 AVG(
                     CASE
                         WHEN LOWER(TRIM(COALESCE(username, ''))) = '__act_project_wide__'
-                        THEN CAST(
-                            COALESCE(
-                                NULLIF(REPLACE(TRIM(COALESCE(accuracy_value, '')), ',', ''), ''),
-                                '0'
-                            ) AS DOUBLE PRECISION
-                        )
+                        THEN accuracy_value
                         ELSE NULL
                     END
                 ) AS project_imported_accuracy
