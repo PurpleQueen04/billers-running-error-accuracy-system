@@ -4216,12 +4216,14 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None):
             "record_date IS NOT NULL",
             "TRIM(record_date) != ''",
             "record_date >= ?",
-            "imported_at = (SELECT MAX(latest_ar.imported_at) "
+            "(NOT (UPPER(TRIM(COALESCE(sheet, ''))) = 'EXTERNAL' "
+            "AND project_id IN (SELECT id FROM projects "
+            "WHERE UPPER(TRIM(COALESCE(project_name, ''))) = 'ACT')) "
+            "OR imported_at = (SELECT MAX(latest_ar.imported_at) "
             "FROM accuracy_records latest_ar "
             "WHERE latest_ar.project_id = accuracy_records.project_id "
-            "AND UPPER(TRIM(COALESCE(latest_ar.sheet, ''))) = "
-            "UPPER(TRIM(COALESCE(accuracy_records.sheet, ''))) "
-            "AND latest_ar.imported_at IS NOT NULL)"
+            "AND UPPER(TRIM(COALESCE(latest_ar.sheet, ''))) = 'EXTERNAL' "
+            "AND latest_ar.imported_at IS NOT NULL))"
         ]
         params = ["2026-01-01"]
 
@@ -4326,7 +4328,14 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None):
                 {accuracy_type_expression} AS accuracy_kind,
                 SUM({audited_expression}) AS audited_total,
                 SUM({errors_expression}) AS errors_total,
-                AVG(accuracy_value) AS project_imported_accuracy
+                AVG(CASE
+                    WHEN LOWER(TRIM(COALESCE(username, ''))) = '__act_project_wide__'
+                     AND UPPER(TRIM(COALESCE(sheet, ''))) = 'EXTERNAL'
+                     AND project_id IN (SELECT id FROM projects
+                         WHERE UPPER(TRIM(COALESCE(project_name, ''))) = 'ACT')
+                    THEN accuracy_value
+                    ELSE NULL
+                END) AS project_imported_accuracy
             FROM accuracy_records
             WHERE {aggregate_where}
             GROUP BY {period_expression}, {accuracy_type_expression}
@@ -8395,7 +8404,12 @@ def get_biller_accuracy_summary(
         history_map[key][kind]["audited"] += number_value(row.get("audited")) or 0
         history_map[key][kind]["errors"] += number_value(row.get("errors")) or 0
         imported_value = number_value(row.get("accuracy_value"))
-        if kind in ("EXTERNAL_WC", "EXTERNAL_WOC") and imported_value is not None:
+        is_act_shared_external = (
+            normalize_text(row.get("sheet")).upper() == "EXTERNAL"
+            and normalize_text(project_names.get(int(row["project_id"]), "")).upper() == "ACT"
+            and normalize_text(row.get("username")) == "__ACT_PROJECT_WIDE__"
+        )
+        if is_act_shared_external and kind in ("EXTERNAL_WC", "EXTERNAL_WOC") and imported_value is not None:
             history_map[key][kind]["imported_sum"] += imported_value
             history_map[key][kind]["imported_count"] += 1
 
@@ -8429,7 +8443,12 @@ def get_biller_accuracy_summary(
         totals[accuracy_type]["audited"] += number_value(row.get("audited")) or 0
         totals[accuracy_type]["errors"] += number_value(row.get("errors")) or 0
         imported_value = number_value(row.get("accuracy_value"))
-        if accuracy_type in ("EXTERNAL_WC", "EXTERNAL_WOC") and imported_value is not None:
+        is_act_shared_external = (
+            normalize_text(row.get("sheet")).upper() == "EXTERNAL"
+            and normalize_text(project_names.get(int(row["project_id"]), "")).upper() == "ACT"
+            and normalize_text(row.get("username")) == "__ACT_PROJECT_WIDE__"
+        )
+        if is_act_shared_external and accuracy_type in ("EXTERNAL_WC", "EXTERNAL_WOC") and imported_value is not None:
             totals[accuracy_type]["imported_sum"] += imported_value
             totals[accuracy_type]["imported_count"] += 1
 
