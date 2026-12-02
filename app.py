@@ -8139,11 +8139,10 @@ def get_act_external_accuracy_summary(project_ids):
                 ON li.project_id = er.project_id
                AND li.period = er.period
                AND li.latest_imported_at = er.imported_at
-            WHERE er.accuracy_type IN (?, ?)
             GROUP BY er.period, er.month, er.record_date, er.accuracy_type
             ORDER BY er.period DESC
             """,
-            (*clean_ids, EXTERNAL_ACCURACY[0], EXTERNAL_ACCURACY[1])
+            tuple(clean_ids)
         ).fetchall()
 
     summaries = {}
@@ -8169,14 +8168,16 @@ def get_act_external_accuracy_summary(project_ids):
         if period < "2026-01":
             continue
 
-        accuracy_type = normalize_text(row["accuracy_type"])
+        # Imported rows are stored using canonical types such as EXTERNAL_WC
+        # and EXTERNAL_WOC, not the original workbook column headings.
+        accuracy_type = normalize_accuracy_type(row["accuracy_type"])
         item = summaries.setdefault(
             period,
             {"period": period, "external_wc": None, "external_woc": None}
         )
-        if accuracy_type == EXTERNAL_ACCURACY[0]:
+        if accuracy_type == "EXTERNAL_WC":
             item["external_wc"] = number_value(row["accuracy"])
-        elif accuracy_type == EXTERNAL_ACCURACY[1]:
+        elif accuracy_type == "EXTERNAL_WOC":
             item["external_woc"] = number_value(row["accuracy"])
 
     return [summaries[key] for key in sorted(summaries, reverse=True)]
