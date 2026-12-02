@@ -4216,14 +4216,18 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None):
             "record_date IS NOT NULL",
             "TRIM(record_date) != ''",
             "record_date >= ?",
-            "(NOT (UPPER(TRIM(COALESCE(sheet, ''))) = 'EXTERNAL' "
+            "(NOT (LOWER(TRIM(COALESCE(username, ''))) = '__act_project_wide__' "
+            "AND UPPER(TRIM(COALESCE(sheet, ''))) = 'EXTERNAL' "
             "AND project_id IN (SELECT id FROM projects "
             "WHERE UPPER(TRIM(COALESCE(project_name, ''))) = 'ACT')) "
             "OR imported_at = (SELECT MAX(latest_ar.imported_at) "
             "FROM accuracy_records latest_ar "
             "WHERE latest_ar.project_id = accuracy_records.project_id "
+            "AND LOWER(TRIM(COALESCE(latest_ar.username, ''))) = '__act_project_wide__' "
             "AND UPPER(TRIM(COALESCE(latest_ar.sheet, ''))) = 'EXTERNAL' "
-            "AND latest_ar.imported_at IS NOT NULL))"
+            "AND latest_ar.imported_at IS NOT NULL "
+            "AND COALESCE(NULLIF(TRIM(latest_ar.month), ''), SUBSTR(latest_ar.record_date, 1, 7)) "
+            "= COALESCE(NULLIF(TRIM(accuracy_records.month), ''), SUBSTR(accuracy_records.record_date, 1, 7))))"
         ]
         params = ["2026-01-01"]
 
@@ -4283,7 +4287,8 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None):
         aggregate_where = " AND ".join(aggregate_conditions)
 
         if graph_period == "monthly":
-            period_expression = "SUBSTR(record_date, 1, 7)"
+            # Use the same month field/fallback as ACT External Monitoring.
+            period_expression = "COALESCE(NULLIF(TRIM(month), ''), SUBSTR(record_date, 1, 7))"
         elif graph_period == "weekly":
             if is_postgres():
                 period_expression = "TO_CHAR(DATE_TRUNC('week', record_date::date), 'YYYY-MM-DD')"
@@ -8165,8 +8170,6 @@ def get_act_external_accuracy_summary(project_ids):
             )
             SELECT
                 er.period,
-                er.month,
-                er.record_date,
                 er.accuracy_type,
                 AVG(CAST(er.accuracy_value AS DOUBLE PRECISION)) AS accuracy
             FROM external_rows er
@@ -8174,7 +8177,7 @@ def get_act_external_accuracy_summary(project_ids):
                 ON li.project_id = er.project_id
                AND li.period = er.period
                AND li.latest_imported_at = er.imported_at
-            GROUP BY er.period, er.month, er.record_date, er.accuracy_type
+            GROUP BY er.period, er.accuracy_type
             ORDER BY er.period DESC
             """,
             tuple(clean_ids)
@@ -8183,8 +8186,8 @@ def get_act_external_accuracy_summary(project_ids):
     summaries = {}
     for row in rows:
         raw_period = normalize_text(row["period"])
-        raw_month = normalize_text(row["month"]) or raw_period
-        raw_date = normalize_text(row["record_date"])
+        raw_month = raw_period
+        raw_date = ""
 
         parsed_date = parse_date(raw_date)
         if parsed_date is not None:
@@ -8338,19 +8341,45 @@ def get_biller_accuracy_summary(
         if imported_at > latest_imports.get(key, ""):
             latest_imports[key] = imported_at
 
+    # ACT project-wide External records are versioned per reporting month.
+    # Keep the newest import for each ACT project/month, matching the shared
+    # ACT External summary used by the dashboard. Other records retain the
+    # existing latest-import-per-project/sheet behavior.
+    latest_act_external_imports = {}
+    for row in rows:
+        project_key = int(row["project_id"]) if row["project_id"] is not None else None
+        if (
+            normalize_text(row["sheet"]).upper() != "EXTERNAL"
+            or normalize_text(project_names.get(project_key, "")).upper() != "ACT"
+            or normalize_text(row["username"]) != "__ACT_PROJECT_WIDE__"
+        ):
+            continue
+        month_key = accuracy_period_key(row.get("record_date"), "monthly", row.get("month"))
+        imported_at = normalize_text(row.get("imported_at"))
+        if month_key and imported_at:
+            key = (project_key, month_key)
+            if imported_at > latest_act_external_imports.get(key, ""):
+                latest_act_external_imports[key] = imported_at
+
     current_rows = []
     for row in rows:
         project_key = int(row["project_id"]) if row["project_id"] is not None else None
         sheet_key = normalize_text(row["sheet"]).upper()
-        if normalize_text(row["imported_at"]) != latest_imports.get((project_key, sheet_key)):
-            continue
         row_username = normalize_text(row["username"])
-        is_own_record = row_username.casefold() == normalize_text(username).casefold()
         is_act_shared_external = (
             sheet_key == "EXTERNAL"
             and normalize_text(project_names.get(project_key, "")).upper() == "ACT"
             and row_username == "__ACT_PROJECT_WIDE__"
         )
+        if is_act_shared_external:
+            month_key = accuracy_period_key(row.get("record_date"), "monthly", row.get("month"))
+            latest_for_month = latest_act_external_imports.get((project_key, month_key))
+            if not latest_for_month or normalize_text(row.get("imported_at")) != latest_for_month:
+                continue
+        elif normalize_text(row["imported_at"]) != latest_imports.get((project_key, sheet_key)):
+            continue
+
+        is_own_record = row_username.casefold() == normalize_text(username).casefold()
         if not (is_own_record or is_act_shared_external):
             continue
         current_rows.append(dict(row))
