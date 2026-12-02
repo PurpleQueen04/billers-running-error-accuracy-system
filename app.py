@@ -4215,7 +4215,15 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None):
         conditions = [
             "record_date IS NOT NULL",
             "TRIM(record_date) != ''",
-            "record_date >= ?"
+            "record_date >= ?",
+            "(NOT (UPPER(TRIM(COALESCE(sheet, ''))) = 'EXTERNAL' "
+            "AND project_id IN (SELECT id FROM projects "
+            "WHERE UPPER(TRIM(COALESCE(project_name, ''))) = 'ACT')) "
+            "OR imported_at = (SELECT MAX(latest_ar.imported_at) "
+            "FROM accuracy_records latest_ar "
+            "WHERE latest_ar.project_id = accuracy_records.project_id "
+            "AND UPPER(TRIM(COALESCE(latest_ar.sheet, ''))) = 'EXTERNAL' "
+            "AND latest_ar.imported_at IS NOT NULL))"
         ]
         params = ["2026-01-01"]
 
@@ -4320,13 +4328,14 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None):
                 {accuracy_type_expression} AS accuracy_kind,
                 SUM({audited_expression}) AS audited_total,
                 SUM({errors_expression}) AS errors_total,
-                AVG(
-                    CASE
-                        WHEN LOWER(TRIM(COALESCE(username, ''))) = '__act_project_wide__'
-                        THEN accuracy_value
-                        ELSE NULL
-                    END
-                ) AS project_imported_accuracy
+                AVG(CASE
+                    WHEN LOWER(TRIM(COALESCE(username, ''))) = '__act_project_wide__'
+                     AND UPPER(TRIM(COALESCE(sheet, ''))) = 'EXTERNAL'
+                     AND project_id IN (SELECT id FROM projects
+                         WHERE UPPER(TRIM(COALESCE(project_name, ''))) = 'ACT')
+                    THEN accuracy_value
+                    ELSE NULL
+                END) AS project_imported_accuracy
             FROM accuracy_records
             WHERE {aggregate_where}
             GROUP BY {period_expression}, {accuracy_type_expression}
@@ -8304,6 +8313,7 @@ def get_biller_accuracy_summary(
                 accuracy_type,
                 audited,
                 errors,
+                accuracy_value,
                 project_id,
                 batch_no,
                 site
@@ -8380,8 +8390,10 @@ def get_biller_accuracy_summary(
     periods = sorted(periods)
 
     history_map = {
-        key: {kind: {"audited": 0.0, "errors": 0.0}
-              for kind in ("INTERNAL", "EXTERNAL_WC", "EXTERNAL_WOC")}
+        key: {
+            kind: {"audited": 0.0, "errors": 0.0, "imported_sum": 0.0, "imported_count": 0}
+            for kind in ("INTERNAL", "EXTERNAL_WC", "EXTERNAL_WOC")
+        }
         for key in periods
     }
     for index, row in enumerate(current_rows):
@@ -8391,22 +8403,33 @@ def get_biller_accuracy_summary(
             continue
         history_map[key][kind]["audited"] += number_value(row.get("audited")) or 0
         history_map[key][kind]["errors"] += number_value(row.get("errors")) or 0
+        imported_value = number_value(row.get("accuracy_value"))
+        is_act_shared_external = (
+            normalize_text(row.get("sheet")).upper() == "EXTERNAL"
+            and normalize_text(project_names.get(int(row["project_id"]), "")).upper() == "ACT"
+            and normalize_text(row.get("username")) == "__ACT_PROJECT_WIDE__"
+        )
+        if is_act_shared_external and kind in ("EXTERNAL_WC", "EXTERNAL_WOC") and imported_value is not None:
+            history_map[key][kind]["imported_sum"] += imported_value
+            history_map[key][kind]["imported_count"] += 1
 
     period_history = []
     for key in sorted(history_map, reverse=True):
         item = {"period": key}
         for kind in ("INTERNAL", "EXTERNAL_WC", "EXTERNAL_WOC"):
             totals = history_map[key][kind]
-            item[kind] = calculate_weighted_accuracy(totals["audited"], totals["errors"])
+            if kind in ("EXTERNAL_WC", "EXTERNAL_WOC") and totals["imported_count"]:
+                item[kind] = totals["imported_sum"] / totals["imported_count"]
+            else:
+                item[kind] = calculate_weighted_accuracy(totals["audited"], totals["errors"])
         period_history.append(item)
 
     if selected_period not in periods:
         selected_period = periods[-1] if periods else ""
 
     totals = {
-        "INTERNAL": {"audited": 0.0, "errors": 0.0},
-        "EXTERNAL_WC": {"audited": 0.0, "errors": 0.0},
-        "EXTERNAL_WOC": {"audited": 0.0, "errors": 0.0}
+        kind: {"audited": 0.0, "errors": 0.0, "imported_sum": 0.0, "imported_count": 0}
+        for kind in ("INTERNAL", "EXTERNAL_WC", "EXTERNAL_WOC")
     }
 
     for index, row in enumerate(current_rows):
@@ -8419,15 +8442,25 @@ def get_biller_accuracy_summary(
 
         totals[accuracy_type]["audited"] += number_value(row.get("audited")) or 0
         totals[accuracy_type]["errors"] += number_value(row.get("errors")) or 0
+        imported_value = number_value(row.get("accuracy_value"))
+        is_act_shared_external = (
+            normalize_text(row.get("sheet")).upper() == "EXTERNAL"
+            and normalize_text(project_names.get(int(row["project_id"]), "")).upper() == "ACT"
+            and normalize_text(row.get("username")) == "__ACT_PROJECT_WIDE__"
+        )
+        if is_act_shared_external and accuracy_type in ("EXTERNAL_WC", "EXTERNAL_WOC") and imported_value is not None:
+            totals[accuracy_type]["imported_sum"] += imported_value
+            totals[accuracy_type]["imported_count"] += 1
 
     summaries = {}
     for accuracy_type, values in totals.items():
         summaries[accuracy_type] = {
             "audited": values["audited"],
             "errors": values["errors"],
-            "accuracy": calculate_weighted_accuracy(
-                values["audited"],
-                values["errors"]
+            "accuracy": (
+                values["imported_sum"] / values["imported_count"]
+                if accuracy_type in ("EXTERNAL_WC", "EXTERNAL_WOC") and values["imported_count"]
+                else calculate_weighted_accuracy(values["audited"], values["errors"])
             )
         }
 
