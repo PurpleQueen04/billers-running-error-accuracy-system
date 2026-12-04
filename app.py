@@ -589,8 +589,10 @@ def normalize_batch_no(value):
 def batch_no_sql_expression():
     """Portable SQL expression matching normalize_batch_no for numeric BATCH labels."""
     value = "UPPER(TRIM(COALESCE(batch_no, '')))"
+    # Avoid a literal % wildcard in parameterized SQL: psycopg treats it as
+    # a formatting marker when query parameters are supplied.
     return (
-        f"CASE WHEN {value} LIKE 'BATCH %' "
+        f"CASE WHEN SUBSTR({value}, 1, 6) = 'BATCH ' "
         f"THEN 'BATCH ' || CAST(CAST(TRIM(SUBSTR({value}, 7)) AS INTEGER) AS TEXT) "
         f"ELSE {value} END"
     )
