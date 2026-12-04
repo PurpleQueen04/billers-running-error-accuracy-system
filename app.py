@@ -572,6 +572,30 @@ def normalize_text(value):
     )
 
 
+def normalize_batch_no(value):
+    """Treat batch labels as identical regardless of case or zero padding."""
+    text = normalize_text(value).upper()
+    if not text:
+        return ""
+
+    if text.startswith("BATCH "):
+        suffix = normalize_text(text[6:])
+        if suffix.isdigit():
+            return f"BATCH {int(suffix)}"
+
+    return text
+
+
+def batch_no_sql_expression():
+    """Portable SQL expression matching normalize_batch_no for numeric BATCH labels."""
+    value = "UPPER(TRIM(COALESCE(batch_no, '')))"
+    return (
+        f"CASE WHEN {value} LIKE 'BATCH %' "
+        f"THEN 'BATCH ' || CAST(CAST(TRIM(SUBSTR({value}, 7)) AS INTEGER) AS TEXT) "
+        f"ELSE {value} END"
+    )
+
+
 def norm_header(value):
 
     return normalize_text(value).upper()
@@ -2770,7 +2794,7 @@ def import_accuracy_sheet(
         date_text = record_date.isoformat() if record_date else ""
         month = record_date.strftime("%Y-%m") if record_date else source_month
         weekly = week_for_billed_date(record_date) if record_date else dataframe_value(row, columns["weekly"])
-        batch_no = dataframe_value(row, columns["batch_no"])
+        batch_no = normalize_batch_no(dataframe_value(row, columns["batch_no"]))
         site = normalize_site_name(dataframe_value(row, columns["site"]))
         if site and project_id is not None:
             project_sites_to_record.add((int(project_id), site))
@@ -4284,20 +4308,20 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None):
             tuple(params)
         ).fetchall()
 
-        graph_batch_options = [
-            normalize_text(row["batch_no"])
+        graph_batch_options = sorted({
+            normalize_batch_no(row["batch_no"])
             for row in batch_rows
-            if normalize_text(row["batch_no"])
-        ]
+            if normalize_batch_no(row["batch_no"])
+        }, reverse=True)
 
-        graph_selected_batch = normalize_text(request.args.get("graph_batch")) or "all"
+        graph_selected_batch = normalize_batch_no(request.args.get("graph_batch")) or "all"
         if graph_selected_batch != "all" and graph_selected_batch not in graph_batch_options:
             graph_selected_batch = "all"
 
         aggregate_conditions = list(conditions)
         aggregate_params = list(params)
         if graph_selected_batch != "all":
-            aggregate_conditions.append("TRIM(COALESCE(batch_no, '')) = ?")
+            aggregate_conditions.append(f"{batch_no_sql_expression()} = ?")
             aggregate_params.append(graph_selected_batch)
 
         aggregate_where = " AND ".join(aggregate_conditions)
@@ -4528,7 +4552,7 @@ def admin_billers_below_90():
         below_from_date=normalize_text(request.args.get("below_from")),
         below_to_date=normalize_text(request.args.get("below_to")),
         below_category=normalize_text(request.args.get("below_category")).lower() or "all",
-        below_batch=normalize_text(request.args.get("below_batch")) or "all"
+        below_batch=normalize_batch_no(request.args.get("below_batch")) or "all"
     )
     return render_template("billers_below_90.html", **accuracy_context)
 
@@ -7341,10 +7365,10 @@ def get_accuracy_records(project_ids=None, start_date=None):
             params
         ).fetchall()
 
-    return [
-        dict(row)
-        for row in rows
-    ]
+    records = [dict(row) for row in rows]
+    for record in records:
+        record["batch_no"] = normalize_batch_no(record.get("batch_no"))
+    return records
 
 # =========================================================
 # BUILD ACCURACY SUMMARY
@@ -7449,16 +7473,17 @@ def build_accuracy_context(
     
     # Batch options are sourced from both INTERNAL and EXTERNAL accuracy sheets.
     batch_options = sorted({
-        normalize_text(row.get("batch_no"))
+        normalize_batch_no(row.get("batch_no"))
         for row in records
-        if normalize_text(row.get("batch_no"))
+        if normalize_batch_no(row.get("batch_no"))
     }, reverse=True)
     below_batch_options = list(batch_options)
-    below_batch = normalize_text(below_batch) or "all"
+    below_batch = normalize_batch_no(below_batch) or "all"
     if below_batch != "all" and below_batch not in below_batch_options:
         below_batch = "all"
     below_records = list(records)
 
+    selected_batch = normalize_batch_no(selected_batch) or "all"
     if selected_batch != "all" and selected_batch not in batch_options:
         selected_batch = "all"
     if selected_batch != "all":
@@ -7696,7 +7721,7 @@ def build_accuracy_context(
 
     for row in below_records:
 
-        if below_batch != "all" and normalize_text(row.get("batch_no")) != below_batch:
+        if below_batch != "all" and normalize_batch_no(row.get("batch_no")) != below_batch:
             continue
 
         accuracy_type = normalize_accuracy_type(
