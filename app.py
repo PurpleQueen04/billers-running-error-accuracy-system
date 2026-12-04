@@ -7676,6 +7676,22 @@ def build_accuracy_context(
 
     periods = sorted(period_keys)
 
+    # Keep all Period Type choices available without submitting the Summary form.
+    period_options_by_type = {}
+    for option_type in ("daily", "weekly", "monthly"):
+        option_keys = set()
+        for row in records:
+            option_key = accuracy_period_key(
+                row.get("record_date"), option_type, row.get("month")
+            )
+            if option_key and option_key >= "2026-01":
+                option_keys.add(option_key)
+        for row in error_rows:
+            option_key = accuracy_period_key(row["billed_date"], option_type)
+            if option_key and option_key >= "2026-01":
+                option_keys.add(option_key)
+        period_options_by_type[option_type] = sorted(option_keys)
+
     # Full period history, aggregated with the same weighted-accuracy formula.
     period_history_map = {
         key: {kind: {"audited": 0.0, "errors": 0.0} for kind in ACCURACY_TYPES}
@@ -8109,6 +8125,7 @@ def build_accuracy_context(
         "history_batches": history_batches if include_history else batch_options,
         "history_batch": str(history_batch),
         "periods": periods,
+        "period_options_by_type": period_options_by_type,
         "projects": visible_projects,
         "selected_period": selected_period,
         "selected_project": str(selected_project),
@@ -8554,6 +8571,19 @@ def get_biller_accuracy_summary(
 
     periods = sorted(periods)
 
+    # Precompute available periods for each type so the dropdown can change
+    # locally while the Summary remains unchanged until Apply is clicked.
+    period_options_by_type = {}
+    for option_type in ("daily", "weekly", "monthly"):
+        option_keys = set()
+        for row in current_rows:
+            option_key = accuracy_period_key(
+                row.get("record_date"), option_type, row.get("month")
+            )
+            if option_key and option_key >= "2026-01":
+                option_keys.add(option_key)
+        period_options_by_type[option_type] = sorted(option_keys)
+
     history_map = {
         key: {
             kind: {"audited": 0.0, "errors": 0.0, "imported_sum": 0.0, "imported_count": 0}
@@ -8654,6 +8684,7 @@ def get_biller_accuracy_summary(
 
     return {
         "periods": periods,
+        "period_options_by_type": period_options_by_type,
         "period_history": period_history,
         "history_project": str(history_project),
         "history_period_type": history_period_type,
