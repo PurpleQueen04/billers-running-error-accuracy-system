@@ -4235,7 +4235,7 @@ def logout():
 # =========================================================
 # DASHBOARD ACCURACY TREND GRAPH
 # =========================================================
-def build_dashboard_graph_context(allowed_project_ids=None, username=None):
+def build_dashboard_graph_context(allowed_project_ids=None, username=None, site_filter=None):
     graph_period = normalize_text(request.args.get("graph_period")).lower() or "monthly"
     if graph_period not in ("daily", "weekly", "monthly"):
         graph_period = "daily"
@@ -4300,6 +4300,10 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None):
             "= COALESCE(NULLIF(TRIM(accuracy_records.month), ''), SUBSTR(accuracy_records.record_date, 1, 7))))"
         ]
         params = ["2026-01-01"]
+
+        if site_filter:
+            conditions.append("LOWER(TRIM(COALESCE(site, ''))) = LOWER(?)")
+            params.append(normalize_site_name(site_filter))
 
         if allowed_set is not None:
             if not allowed_set:
@@ -8679,7 +8683,7 @@ def biller_dashboard():
             history_period_type=normalize_text(request.args.get("history_period")).lower() or "monthly"
         )
 
-        graph_context = build_dashboard_graph_context(allowed_project_ids=[], username=username)
+        graph_context = build_dashboard_graph_context(allowed_project_ids=[], username=username, site_filter=session.get("site"))
         return render_template("biller.html", response_counts=response_counts,
                                act_external_accuracy=[], format_accuracy=format_accuracy,
                                **graph_context)
@@ -8739,7 +8743,7 @@ def biller_dashboard():
         history_period_type=normalize_text(request.args.get("history_period")).lower() or "monthly"
     )
 
-    graph_context = build_dashboard_graph_context(allowed_project_ids=project_ids, username=username)
+    graph_context = build_dashboard_graph_context(allowed_project_ids=project_ids, username=username, site_filter=session.get("site"))
     act_external_accuracy = get_act_external_accuracy_summary(project_ids)
     return render_template("biller.html", response_counts=response_counts,
                            act_external_accuracy=act_external_accuracy,
@@ -8940,7 +8944,7 @@ def qc_dashboard():
             ).fetchall()
         projects = [dict(row) for row in rows]
 
-    graph_context = build_dashboard_graph_context(allowed_project_ids=project_ids)
+    graph_context = build_dashboard_graph_context(allowed_project_ids=project_ids, site_filter=session.get("site"))
     return render_template("qc_dashboard.html", projects=projects, **graph_context)
 
 
@@ -9293,7 +9297,7 @@ def supervisor_dashboard():
             "qcs": int(qc_row["total"] or 0)
         }
 
-    graph_context = build_dashboard_graph_context(allowed_project_ids=project_ids)
+    graph_context = build_dashboard_graph_context(allowed_project_ids=project_ids, site_filter=session.get("site"))
     return render_template(
         "supervisor.html", counts=counts, projects=projects,
         selected_project=selected_project, format_accuracy=format_accuracy,
