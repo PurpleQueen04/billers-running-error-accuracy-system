@@ -2713,6 +2713,9 @@ def import_accuracy_sheet(
 
     updates = []
     inserts = []
+    # Collect distinct project/site pairs and write them once after
+    # processing the chunk. Avoid a PostgreSQL round trip per workbook row.
+    project_sites_to_record = set()
 
     for dataframe_index, row in dataframe.iterrows():
         source_row = int(dataframe_index) + 2
@@ -2769,7 +2772,8 @@ def import_accuracy_sheet(
         weekly = week_for_billed_date(record_date) if record_date else dataframe_value(row, columns["weekly"])
         batch_no = dataframe_value(row, columns["batch_no"])
         site = normalize_site_name(dataframe_value(row, columns["site"]))
-        record_project_site(con, project_id, site)
+        if site and project_id is not None:
+            project_sites_to_record.add((int(project_id), site))
         audited = number_value(val(row, columns["audited"])) or 0
         bills_processed = number_value(val(row, columns["bills_processed"]))
 
@@ -2850,6 +2854,18 @@ def import_accuracy_sheet(
 
             imported += 1
 
+
+    # Persist each distinct project/site mapping once per chunk.
+    # ON CONFLICT keeps existing mappings untouched and makes retries safe.
+    if project_sites_to_record:
+        con.executemany(
+            """
+            INSERT INTO project_sites (project_id, site)
+            VALUES (?, ?)
+            ON CONFLICT (project_id, site) DO NOTHING
+            """,
+            sorted(project_sites_to_record)
+        )
 
     # Execute database writes in batches instead of issuing one
     # SELECT + UPDATE/INSERT cycle per row.
