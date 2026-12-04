@@ -4247,6 +4247,13 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None):
             "SELECT id, project_name, active FROM projects ORDER BY project_name"
         ).fetchall()
 
+        site_rows = con.execute(
+            "SELECT project_id, site FROM project_sites ORDER BY site"
+        ).fetchall()
+        project_site_map = {}
+        for site_row in site_rows:
+            project_site_map.setdefault(int(site_row["project_id"]), []).append(site_row["site"])
+
         projects = []
         for row in project_rows:
             pid = int(row["id"])
