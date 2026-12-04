@@ -7421,7 +7421,8 @@ def build_accuracy_context(
     min_record_date=None,
     selected_site="all",
     history_site="all",
-    use_request_site=True
+    use_request_site=True,
+    history_only=False
 ):
     if period_type not in ("daily", "weekly", "monthly"):
         period_type = "monthly"
@@ -7529,6 +7530,49 @@ def build_accuracy_context(
         selected_batch = "all"
     if selected_batch != "all":
         records = [row for row in records if normalize_text(row.get("batch_no")) == selected_batch]
+
+    # A history-only recursive call needs only the accuracy period
+    # aggregates. Avoid loading ERROR rows and calculating dashboard,
+    # Below 90%, and improvement sections a second time.
+    if history_only:
+        history_period_keys = set()
+        history_row_periods = {}
+        for row in records:
+            key = accuracy_period_key(
+                row.get("record_date"),
+                period_type,
+                row.get("month")
+            )
+            if key and key >= "2026-01":
+                history_row_periods[id(row)] = key
+                history_period_keys.add(key)
+
+        history_totals = {
+            key: {kind: {"audited": 0.0, "errors": 0.0} for kind in ACCURACY_TYPES}
+            for key in history_period_keys
+        }
+        for row in records:
+            key = history_row_periods.get(id(row))
+            kind = normalize_accuracy_type(row.get("accuracy_type"))
+            if key not in history_totals or kind not in ACCURACY_TYPES:
+                continue
+            history_totals[key][kind]["audited"] += number_value(row.get("audited")) or 0
+            history_totals[key][kind]["errors"] += number_value(row.get("errors")) or 0
+
+        history_period_rows = []
+        for key in sorted(history_totals, reverse=True):
+            item = {"period": key}
+            for kind in ACCURACY_TYPES:
+                totals = history_totals[key][kind]
+                item[kind] = calculate_weighted_accuracy(totals["audited"], totals["errors"])
+            history_period_rows.append(item)
+
+        return {
+            "period_history": history_period_rows,
+            "selected_project": str(selected_project),
+            "batch_options": batch_options,
+            "selected_batch": selected_batch
+        }
 
     # -----------------------------------------------------
     # GET ALL ERROR DATES
@@ -8031,7 +8075,8 @@ def build_accuracy_context(
             selected_batch=history_batch,
             include_history=False,
             selected_site=history_site,
-            use_request_site=False
+            use_request_site=False,
+            history_only=True
         )
         period_history = history_context["period_history"]
         history_project = history_context["selected_project"]
