@@ -10232,17 +10232,78 @@ def export_responses():
 # ADMIN ACTIVITY LOGS
 # =========================================================
 
+def import_history_query(con, username=None):
+    """Read import history across compatible legacy/current table schemas.
+
+    Supabase installations may have only a subset of the optional history
+    metadata columns. Select existing columns and provide safe aliases for
+    fields the shared template expects; never alter or recreate the table.
+    """
+    columns = table_columns(con, "import_history")
+
+    def field(column, alias=None, fallback="NULL"):
+        alias = alias or column
+        if column in columns:
+            return f'"{column}" AS "{alias}"'
+        return f'{fallback} AS "{alias}"'
+
+    if "uploaded_by" in columns and "imported_by" in columns:
+        uploader = (
+            "COALESCE("
+            "NULLIF(TRIM(COALESCE(uploaded_by, '')), ''), "
+            "NULLIF(TRIM(COALESCE(imported_by, '')), '')"
+            ")"
+        )
+    elif "uploaded_by" in columns:
+        uploader = "COALESCE(uploaded_by, '')"
+    elif "imported_by" in columns:
+        uploader = "COALESCE(imported_by, '')"
+    else:
+        uploader = "''"
+
+    selected = [
+        field("id"),
+        field("filename"),
+        f'{uploader} AS "uploaded_by"',
+        field("records_imported", fallback="0"),
+        field("imported_at"),
+        field("sheet_name"),
+        field("months_covered"),
+        field("replacement_note")
+    ]
+
+    order_column = (
+        "id" if "id" in columns
+        else "imported_at" if "imported_at" in columns
+        else None
+    )
+    order_sql = f'"{order_column}" DESC' if order_column else "1"
+
+    sql = (
+        "SELECT " + ", ".join(selected) +
+        " FROM import_history"
+    )
+    params = ()
+
+    if username is not None:
+        sql += f" WHERE LOWER(TRIM(COALESCE({uploader}, ''))) = LOWER(?)"
+        params = (normalize_text(username),)
+
+    sql += f" ORDER BY {order_sql} LIMIT 500"
+    return con.execute(sql, params).fetchall()
+
+
 @app.route("/admin/import-history")
 @login_required
 @admin_required
 def admin_import_history():
     with db() as con:
-        rows = con.execute(
-            """SELECT id, filename, uploaded_by, records_imported, imported_at,
-                      sheet_name, months_covered, replacement_note
-               FROM import_history ORDER BY id DESC LIMIT 500"""
-        ).fetchall()
-    return render_template("import_history.html", history=[dict(row) for row in rows], scope="All system imports")
+        rows = import_history_query(con)
+    return render_template(
+        "import_history.html",
+        history=[dict(row) for row in rows],
+        scope="All system imports"
+    )
 
 
 @app.route("/qc/import-history")
@@ -10251,15 +10312,12 @@ def admin_import_history():
 def qc_import_history():
     username = normalize_text(session.get("username"))
     with db() as con:
-        rows = con.execute(
-            """SELECT id, filename, uploaded_by, records_imported, imported_at,
-                      sheet_name, months_covered, replacement_note
-               FROM import_history
-               WHERE LOWER(TRIM(COALESCE(uploaded_by, ''))) = LOWER(?)
-               ORDER BY id DESC LIMIT 500""",
-            (username,)
-        ).fetchall()
-    return render_template("import_history.html", history=[dict(row) for row in rows], scope="Your QC imports")
+        rows = import_history_query(con, username=username)
+    return render_template(
+        "import_history.html",
+        history=[dict(row) for row in rows],
+        scope="Your QC imports"
+    )
 
 
 @app.route("/admin/logs")
