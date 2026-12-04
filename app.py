@@ -10243,6 +10243,26 @@ def ensure_project_site_schema():
             )
         """)
 
+        # Backfill only when the assigned projects identify exactly one Site.
+        # Accounts whose projects contain both Sites remain unset for Admin to choose.
+        con.execute("""
+            UPDATE users
+            SET site = (
+                SELECT MIN(ps.site)
+                FROM user_projects up
+                INNER JOIN project_sites ps ON ps.project_id = up.project_id
+                WHERE up.user_id = users.id
+            )
+            WHERE LOWER(COALESCE(role, '')) <> 'admin'
+              AND (site IS NULL OR TRIM(site) = '')
+              AND (
+                  SELECT COUNT(DISTINCT ps.site)
+                  FROM user_projects up
+                  INNER JOIN project_sites ps ON ps.project_id = up.project_id
+                  WHERE up.user_id = users.id
+              ) = 1
+        """)
+
 
 def ensure_supervisor_role_constraint():
 
