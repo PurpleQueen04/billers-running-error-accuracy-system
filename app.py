@@ -873,6 +873,7 @@ def init_db():
                     password_hash TEXT NOT NULL,
                     role TEXT NOT NULL DEFAULT 'biller',
                     display_name TEXT,
+                    site TEXT,
                     active INTEGER NOT NULL DEFAULT 1,
                     created_at TEXT
                 )
@@ -885,10 +886,14 @@ def init_db():
                     password_hash TEXT NOT NULL,
                     role TEXT NOT NULL DEFAULT 'biller',
                     display_name TEXT,
+                    site TEXT,
                     active INTEGER NOT NULL DEFAULT 1,
                     created_at TEXT
                 )
             """)
+
+        # Keep existing local databases compatible with the per-account Site field.
+        add_column_if_missing(con, "users", "site", "TEXT")
 
         # -------------------------------------------------
         # USERS ROLE CONSTRAINT (PostgreSQL)
@@ -1281,6 +1286,27 @@ def init_db():
                 site TEXT NOT NULL,
                 PRIMARY KEY (project_id, site)
             )
+        """)
+
+        # Backfill accounts only when their assigned projects unambiguously
+        # identify one site. Shared-project accounts with both sites remain
+        # unset until Admin chooses their account site.
+        con.execute("""
+            UPDATE users
+            SET site = (
+                SELECT MIN(ps.site)
+                FROM user_projects up
+                INNER JOIN project_sites ps ON ps.project_id = up.project_id
+                WHERE up.user_id = users.id
+            )
+            WHERE LOWER(COALESCE(role, '')) <> 'admin'
+              AND (site IS NULL OR TRIM(site) = '')
+              AND (
+                  SELECT COUNT(DISTINCT ps.site)
+                  FROM user_projects up
+                  INNER JOIN project_sites ps ON ps.project_id = up.project_id
+                  WHERE up.user_id = users.id
+              ) = 1
         """)
 
         # -------------------------------------------------
@@ -1801,6 +1827,7 @@ def get_active_session_user():
                 username,
                 role,
                 display_name,
+                site,
                 active
             FROM users
             WHERE id = ?
@@ -1822,6 +1849,7 @@ def get_active_session_user():
 
     session["username"] = user["username"]
     session["role"] = current_role
+    session["site"] = "" if current_role == "admin" else (normalize_site_name(user["site"]) or "")
 
     session["display_name"] = (
         user["display_name"]
@@ -4207,7 +4235,7 @@ def logout():
 # =========================================================
 # DASHBOARD ACCURACY TREND GRAPH
 # =========================================================
-def build_dashboard_graph_context(allowed_project_ids=None, username=None):
+def build_dashboard_graph_context(allowed_project_ids=None, username=None, site_filter=None):
     graph_period = normalize_text(request.args.get("graph_period")).lower() or "monthly"
     if graph_period not in ("daily", "weekly", "monthly"):
         graph_period = "daily"
@@ -4272,6 +4300,10 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None):
             "= COALESCE(NULLIF(TRIM(accuracy_records.month), ''), SUBSTR(accuracy_records.record_date, 1, 7))))"
         ]
         params = ["2026-01-01"]
+
+        if site_filter:
+            conditions.append("LOWER(TRIM(COALESCE(site, ''))) = LOWER(?)")
+            params.append(normalize_site_name(site_filter))
 
         if allowed_set is not None:
             if not allowed_set:
@@ -4806,6 +4838,7 @@ def admin_accounts():
                 username,
                 display_name,
                 role,
+                site,
                 active,
                 created_at
             FROM users
@@ -4844,17 +4877,6 @@ def admin_accounts():
                 ORDER BY project_name
                 """
             ).fetchall()
-
-        site_rows = con.execute(
-            """
-            SELECT project_id, site
-            FROM project_sites
-            ORDER BY site
-            """
-        ).fetchall()
-        project_site_map = {}
-        for site_row in site_rows:
-            project_site_map.setdefault(int(site_row["project_id"]), []).append(site_row["site"])
 
         # Load all project assignments at once.
         assignments = con.execute(
@@ -4905,16 +4927,6 @@ def admin_accounts():
             item["name"]
             for item in assigned
         ]
-        assigned_sites = sorted({
-            site
-            for project_id in (
-                project_site_map.keys()
-                if user_role == "admin"
-                else [item["id"] for item in assigned]
-            )
-            for site in project_site_map.get(project_id, [])
-        }, key=str.casefold)
-
         accounts.append({
             "id": user_id,
             "username": user["username"],
@@ -4937,7 +4949,7 @@ def admin_accounts():
                 )
             ),
             "assigned_project_ids": assigned_ids,
-            "sites": ", ".join(assigned_sites) if assigned_sites else "—"
+            "site": "Both Sites" if user_role == "admin" else (normalize_site_name(user["site"]) or "Not Set")
         })
 
     return render_template(
@@ -4989,6 +5001,13 @@ def create_account():
         or request.form.getlist("projects")
         or request.form.getlist("project_id")
     )
+    account_site = normalize_site_name(request.form.get("site"))
+    if role == "admin":
+        account_site = ""
+
+    if role != "admin" and account_site not in ("Manila", "Leyte"):
+        flash("Please select Manila or Leyte for this account.", "warning")
+        return redirect(url_for("admin_accounts"))
 
     if not display_name or not username or not password:
 
@@ -5119,10 +5138,11 @@ def create_account():
                     password_hash,
                     role,
                     display_name,
+                    site,
                     active,
                     created_at
                 )
-                VALUES (?, ?, ?, ?, 1, ?)
+                VALUES (?, ?, ?, ?, ?, 1, ?)
                 RETURNING id
                 """,
                 (
@@ -5130,6 +5150,7 @@ def create_account():
                     password_hash,
                     role,
                     display_name,
+                    account_site or None,
                     datetime.now().isoformat(timespec="seconds")
                 )
             ).fetchone()
@@ -5239,6 +5260,13 @@ def edit_account():
     submitted_project_ids = request.form.getlist(
         "project_ids"
     )
+    account_site = normalize_site_name(request.form.get("site"))
+    if role == "admin":
+        account_site = ""
+
+    if role != "admin" and account_site not in ("Manila", "Leyte"):
+        flash("Please select Manila or Leyte for this account.", "warning")
+        return redirect(url_for("admin_accounts"))
 
     if not user_id.isdigit():
 
@@ -5469,6 +5497,7 @@ def edit_account():
                         display_name = ?,
                         username = ?,
                         role = ?,
+                        site = ?,
                         password_hash = ?
                     WHERE id = ?
                     """,
@@ -5476,6 +5505,7 @@ def edit_account():
                         display_name,
                         username,
                         role,
+                        account_site or None,
                         password_hash,
                         user_id
                     )
@@ -5489,13 +5519,15 @@ def edit_account():
                     SET
                         display_name = ?,
                         username = ?,
-                        role = ?
+                        role = ?,
+                        site = ?
                     WHERE id = ?
                     """,
                     (
                         display_name,
                         username,
                         role,
+                        account_site or None,
                         user_id
                     )
                 )
@@ -6205,7 +6237,6 @@ def admin_projects():
                 project_name,
                 name,
                 role,
-                site,
                 active,
                 created_at
             FROM projects
@@ -6228,13 +6259,6 @@ def admin_projects():
             ORDER BY u.display_name, u.username
             """
         ).fetchall()
-
-        site_rows = con.execute(
-            "SELECT project_id, site FROM project_sites ORDER BY site"
-        ).fetchall()
-        project_site_map = {}
-        for site_row in site_rows:
-            project_site_map.setdefault(int(site_row["project_id"]), []).append(site_row["site"])
 
     assignment_map = {}
 
@@ -6293,8 +6317,6 @@ def admin_projects():
             ).upper(),
             "active": bool(project["active"]),
             "created_at": project["created_at"],
-            "site": normalize_site_name(project["site"]) or "—",
-            "sites": ", ".join(project_site_map.get(project_id, [])) or "—",
             "assigned_accounts": (
                 ", ".join(account_names)
                 if account_names
@@ -6329,12 +6351,6 @@ def create_project():
     project_name = normalize_text(
         request.form.get("project_name")
     )
-    project_site = normalize_site_name(request.form.get("site"))
-
-    if project_site not in ("Manila", "Leyte"):
-        flash("Please select Manila or Leyte for the project Site.", "warning")
-        return redirect(url_for("admin_projects"))
-
     if not project_name:
 
         flash(
@@ -6375,15 +6391,13 @@ def create_project():
                     project_name,
                     name,
                     role,
-                    site,
                     active,
                     created_at
                 )
-                VALUES (?, NULL, '', ?, 1, ?)
+                VALUES (?, NULL, '', 1, ?)
                 """,
                 (
                     project_name,
-                    project_site,
                     datetime.now().isoformat(timespec="seconds")
                 )
             )
@@ -6401,7 +6415,7 @@ def create_project():
                 (
                     session.get("username", ""),
                     "CREATE PROJECT",
-                    f"Created project: {project_name} (Site: {project_site})",
+                    f"Created project: {project_name}",
                     datetime.now().isoformat(timespec="seconds")
                 )
             )
@@ -6442,12 +6456,6 @@ def edit_project(project_id):
     project_name = normalize_text(
         request.form.get("project_name")
     )
-    project_site = normalize_site_name(request.form.get("site"))
-
-    if project_site not in ("Manila", "Leyte"):
-        flash("Please select Manila or Leyte for the project Site.", "warning")
-        return redirect(url_for("admin_projects"))
-
     if not project_name:
 
         flash(
@@ -6463,7 +6471,7 @@ def edit_project(project_id):
 
             project = con.execute(
                 """
-                SELECT id, project_name, site
+                SELECT id, project_name
                 FROM projects
                 WHERE id = ?
                 """,
@@ -6500,10 +6508,10 @@ def edit_project(project_id):
             con.execute(
                 """
                 UPDATE projects
-                SET project_name = ?, site = ?
+                SET project_name = ?
                 WHERE id = ?
                 """,
-                (project_name, project_site, project_id)
+                (project_name, project_id)
             )
 
             con.execute(
@@ -6519,7 +6527,7 @@ def edit_project(project_id):
                 (
                     session.get("username", ""),
                     "EDIT PROJECT",
-                    f"Updated project {old_name} to {project_name} (Site: {project_site})",
+                    f"Updated project {old_name} to {project_name}",
                     datetime.now().isoformat(timespec="seconds")
                 )
             )
@@ -7405,6 +7413,9 @@ def build_accuracy_context(
 
     if selected_site == "all":
         selected_site = normalize_site_name(request.args.get("site")) or "all"
+    # Non-admin accounts are restricted to their assigned Site.
+    if normalize_text(session.get("role")).lower() != "admin" and session.get("site"):
+        selected_site = normalize_site_name(session.get("site"))
 
     
     # -----------------------------------------------------
@@ -8672,7 +8683,7 @@ def biller_dashboard():
             history_period_type=normalize_text(request.args.get("history_period")).lower() or "monthly"
         )
 
-        graph_context = build_dashboard_graph_context(allowed_project_ids=[], username=username)
+        graph_context = build_dashboard_graph_context(allowed_project_ids=[], username=username, site_filter=session.get("site"))
         return render_template("biller.html", response_counts=response_counts,
                                act_external_accuracy=[], format_accuracy=format_accuracy,
                                **graph_context)
@@ -8732,7 +8743,7 @@ def biller_dashboard():
         history_period_type=normalize_text(request.args.get("history_period")).lower() or "monthly"
     )
 
-    graph_context = build_dashboard_graph_context(allowed_project_ids=project_ids, username=username)
+    graph_context = build_dashboard_graph_context(allowed_project_ids=project_ids, username=username, site_filter=session.get("site"))
     act_external_accuracy = get_act_external_accuracy_summary(project_ids)
     return render_template("biller.html", response_counts=response_counts,
                            act_external_accuracy=act_external_accuracy,
@@ -8796,7 +8807,7 @@ def biller_errors():
     username = session.get("username", "")
 
     project_ids = get_biller_project_ids()
-    selected_site = normalize_site_name(request.args.get("site")) or "all"
+    selected_site = normalize_site_name(session.get("site")) or "all"
     sites = []
 
     if not project_ids:
@@ -8933,7 +8944,7 @@ def qc_dashboard():
             ).fetchall()
         projects = [dict(row) for row in rows]
 
-    graph_context = build_dashboard_graph_context(allowed_project_ids=project_ids)
+    graph_context = build_dashboard_graph_context(allowed_project_ids=project_ids, site_filter=session.get("site"))
     return render_template("qc_dashboard.html", projects=projects, **graph_context)
 
 
@@ -8948,7 +8959,7 @@ def qc_dashboard():
 def qc_errors():
 
     project_ids = get_user_project_ids()
-    selected_site = normalize_site_name(request.args.get("site")) or "all"
+    selected_site = normalize_site_name(session.get("site")) or "all"
     sites = []
 
     if not project_ids:
@@ -9097,7 +9108,7 @@ def qc_errors():
 def qc_error_details():
 
     project_ids = get_user_project_ids()
-    selected_site = normalize_site_name(request.args.get("site")) or "all"
+    selected_site = normalize_site_name(session.get("site")) or "all"
     sites = []
 
     if not project_ids:
@@ -9286,7 +9297,7 @@ def supervisor_dashboard():
             "qcs": int(qc_row["total"] or 0)
         }
 
-    graph_context = build_dashboard_graph_context(allowed_project_ids=project_ids)
+    graph_context = build_dashboard_graph_context(allowed_project_ids=project_ids, site_filter=session.get("site"))
     return render_template(
         "supervisor.html", counts=counts, projects=projects,
         selected_project=selected_project, format_accuracy=format_accuracy,
@@ -9312,7 +9323,7 @@ def supervisor_errors():
 
     selected_period = normalize_text(request.args.get("date"))
     selected_source = normalize_text(request.args.get("source")) or "all"
-    selected_site = normalize_site_name(request.args.get("site")) or "all"
+    selected_site = normalize_site_name(session.get("site")) or "all"
     periods = []
     sources = []
 
@@ -10214,12 +10225,15 @@ def ensure_project_site_schema():
         if is_postgres():
             con.execute("SELECT pg_advisory_xact_lock(746283)")
             con.execute("ALTER TABLE projects ADD COLUMN IF NOT EXISTS site TEXT")
+            con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS site TEXT")
             con.execute("ALTER TABLE error_records ADD COLUMN IF NOT EXISTS site TEXT")
             con.execute("ALTER TABLE accuracy_records ADD COLUMN IF NOT EXISTS site TEXT")
         else:
             add_column_if_missing(con, "projects", "site", "TEXT")
+            add_column_if_missing(con, "users", "site", "TEXT")
             add_column_if_missing(con, "error_records", "site", "TEXT")
             add_column_if_missing(con, "accuracy_records", "site", "TEXT")
+
 
         con.execute("""
             CREATE TABLE IF NOT EXISTS project_sites (
@@ -10227,6 +10241,26 @@ def ensure_project_site_schema():
                 site TEXT NOT NULL,
                 PRIMARY KEY (project_id, site)
             )
+        """)
+
+        # Backfill only when the assigned projects identify exactly one Site.
+        # Accounts whose projects contain both Sites remain unset for Admin to choose.
+        con.execute("""
+            UPDATE users
+            SET site = (
+                SELECT MIN(ps.site)
+                FROM user_projects up
+                INNER JOIN project_sites ps ON ps.project_id = up.project_id
+                WHERE up.user_id = users.id
+            )
+            WHERE LOWER(COALESCE(role, '')) <> 'admin'
+              AND (site IS NULL OR TRIM(site) = '')
+              AND (
+                  SELECT COUNT(DISTINCT ps.site)
+                  FROM user_projects up
+                  INNER JOIN project_sites ps ON ps.project_id = up.project_id
+                  WHERE up.user_id = users.id
+              ) = 1
         """)
 
 
