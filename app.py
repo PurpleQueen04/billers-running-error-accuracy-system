@@ -4237,6 +4237,10 @@ def logout():
 # =========================================================
 def build_dashboard_graph_context(allowed_project_ids=None, username=None, site_filter=None):
     graph_period = normalize_text(request.args.get("graph_period")).lower() or "monthly"
+    account_site = normalize_site_name(site_filter) if site_filter else ""
+    graph_site = normalize_site_name(request.args.get("graph_site")) or account_site or "all"
+    if account_site:
+        graph_site = account_site
     if graph_period not in ("daily", "weekly", "monthly"):
         graph_period = "daily"
 
@@ -4277,6 +4281,12 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None, site_
             if selected_id not in visible_ids:
                 selected_project = "all"
 
+        graph_sites = sorted({
+            site for pid, values in project_site_map.items()
+            if allowed_set is None or pid in allowed_set
+            for site in values
+        }, key=str.casefold)
+
         # The dashboard graph can contain many years of imported rows.
         # Aggregate inside the database instead of materializing every row
         # and parsing dates/numbers in Python on each page request.
@@ -4301,9 +4311,9 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None, site_
         ]
         params = ["2026-01-01"]
 
-        if site_filter:
+        if graph_site != "all":
             conditions.append("LOWER(TRIM(COALESCE(site, ''))) = LOWER(?)")
-            params.append(normalize_site_name(site_filter))
+            params.append(graph_site)
 
         if allowed_set is not None:
             if not allowed_set:
@@ -4464,6 +4474,8 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None, site_
     return {
         "graph_projects": projects,
         "graph_selected_project": selected_project,
+        "graph_site": graph_site,
+        "graph_sites": graph_sites,
         "graph_period": graph_period,
         "graph_batch_options": graph_batch_options,
         "graph_selected_batch": graph_selected_batch,
