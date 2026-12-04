@@ -8807,7 +8807,7 @@ def biller_errors():
     username = session.get("username", "")
 
     project_ids = get_biller_project_ids()
-    selected_site = normalize_site_name(request.args.get("site")) or "all"
+    selected_site = normalize_site_name(session.get("site")) or "all"
     sites = []
 
     if not project_ids:
@@ -8959,7 +8959,7 @@ def qc_dashboard():
 def qc_errors():
 
     project_ids = get_user_project_ids()
-    selected_site = normalize_site_name(request.args.get("site")) or "all"
+    selected_site = normalize_site_name(session.get("site")) or "all"
     sites = []
 
     if not project_ids:
@@ -9108,7 +9108,7 @@ def qc_errors():
 def qc_error_details():
 
     project_ids = get_user_project_ids()
-    selected_site = normalize_site_name(request.args.get("site")) or "all"
+    selected_site = normalize_site_name(session.get("site")) or "all"
     sites = []
 
     if not project_ids:
@@ -9323,7 +9323,7 @@ def supervisor_errors():
 
     selected_period = normalize_text(request.args.get("date"))
     selected_source = normalize_text(request.args.get("source")) or "all"
-    selected_site = normalize_site_name(request.args.get("site")) or "all"
+    selected_site = normalize_site_name(session.get("site")) or "all"
     periods = []
     sources = []
 
