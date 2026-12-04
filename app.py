@@ -4595,6 +4595,10 @@ def admin_billers_below_90():
 @login_required
 @admin_required
 def admin_accuracy_improvement():
+    # This page only renders the current-vs-previous comparison table.
+    # Skip building the separate period-history context: that recursively
+    # reloads and re-aggregates the full accuracy dataset without being used
+    # by this template, increasing memory use and request time on Render.
     accuracy_context = build_accuracy_context(
         allowed_project_ids=None,
         selected_project=normalize_text(request.args.get("project_id")) or "all",
@@ -4602,7 +4606,8 @@ def admin_accuracy_improvement():
         selected_period=normalize_text(request.args.get("date")),
         below_from_date=normalize_text(request.args.get("below_from")),
         below_to_date=normalize_text(request.args.get("below_to")),
-        below_category=normalize_text(request.args.get("below_category")).lower() or "all"
+        below_category=normalize_text(request.args.get("below_category")).lower() or "all",
+        include_history=False
     )
     return render_template("accuracy_improvement.html", **accuracy_context)
 
