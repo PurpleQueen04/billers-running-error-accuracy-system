@@ -4237,6 +4237,10 @@ def logout():
 # =========================================================
 def build_dashboard_graph_context(allowed_project_ids=None, username=None, site_filter=None):
     graph_period = normalize_text(request.args.get("graph_period")).lower() or "monthly"
+    account_site = normalize_site_name(site_filter) if site_filter else ""
+    graph_site = normalize_site_name(request.args.get("graph_site")) or account_site or "all"
+    if account_site:
+        graph_site = account_site
     if graph_period not in ("daily", "weekly", "monthly"):
         graph_period = "daily"
 
@@ -4277,6 +4281,14 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None, site_
             if selected_id not in visible_ids:
                 selected_project = "all"
 
+        graph_sites = (
+            [account_site] if account_site else sorted({
+                site for pid, values in project_site_map.items()
+                if allowed_set is None or pid in allowed_set
+                for site in values
+            }, key=str.casefold)
+        )
+
         # The dashboard graph can contain many years of imported rows.
         # Aggregate inside the database instead of materializing every row
         # and parsing dates/numbers in Python on each page request.
@@ -4301,9 +4313,9 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None, site_
         ]
         params = ["2026-01-01"]
 
-        if site_filter:
+        if graph_site != "all":
             conditions.append("LOWER(TRIM(COALESCE(site, ''))) = LOWER(?)")
-            params.append(normalize_site_name(site_filter))
+            params.append(graph_site)
 
         if allowed_set is not None:
             if not allowed_set:
@@ -4464,6 +4476,8 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None, site_
     return {
         "graph_projects": projects,
         "graph_selected_project": selected_project,
+        "graph_site": graph_site,
+        "graph_sites": graph_sites,
         "graph_period": graph_period,
         "graph_batch_options": graph_batch_options,
         "graph_selected_batch": graph_selected_batch,
@@ -7405,7 +7419,9 @@ def build_accuracy_context(
     below_batch="all",
     include_history=True,
     min_record_date=None,
-    selected_site="all"
+    selected_site="all",
+    history_site="all",
+    use_request_site=True
 ):
     if period_type not in ("daily", "weekly", "monthly"):
         period_type = "monthly"
@@ -7416,7 +7432,7 @@ def build_accuracy_context(
     history_batch = normalize_batch_no(history_batch) or "all"
     below_batch = normalize_batch_no(below_batch) or "all"
 
-    if selected_site == "all":
+    if selected_site == "all" and use_request_site:
         selected_site = normalize_site_name(request.args.get("site")) or "all"
     # Non-admin accounts are restricted to their assigned Site.
     if normalize_text(session.get("role")).lower() != "admin" and session.get("site"):
@@ -7463,6 +7479,9 @@ def build_accuracy_context(
     )
 
     selected_site = normalize_site_name(selected_site) or "all"
+    history_site = normalize_site_name(history_site) or "all"
+    if normalize_text(session.get("role")).lower() != "admin" and session.get("site"):
+        history_site = normalize_site_name(session.get("site"))
     if selected_site.casefold() == "all":
         selected_site = "all"
     else:
@@ -7995,6 +8014,11 @@ def build_accuracy_context(
     history_batches = batch_options
     if history_batch not in history_batches:
         history_batch = "all"
+    history_site_options = sorted({
+        site for project_id, project_sites in site_map.items()
+        if history_project == "all" or str(project_id) == str(history_project)
+        for site in project_sites
+    }, key=str.casefold)
     if include_history:
         history_context = build_accuracy_context(
             allowed_project_ids=sorted(allowed_set) if allowed_set is not None else None,
@@ -8006,7 +8030,8 @@ def build_accuracy_context(
             below_category=below_category,
             selected_batch=history_batch,
             include_history=False,
-            selected_site=selected_site
+            selected_site=history_site,
+            use_request_site=False
         )
         period_history = history_context["period_history"]
         history_project = history_context["selected_project"]
@@ -8032,6 +8057,8 @@ def build_accuracy_context(
         "period_history": period_history,
         "history_project": str(history_project),
         "history_period_type": history_period_type,
+        "history_site": history_site,
+        "history_sites": history_site_options,
         "batch_options": batch_options,
         "selected_batch": selected_batch,
         "history_batches": history_batches if include_history else batch_options,
@@ -8298,7 +8325,8 @@ def get_biller_accuracy_summary(
     selected_batch="all",
     history_batch="all",
     include_history=True,
-    selected_site="all"
+    selected_site="all",
+    history_site="all"
 ):
     if period_type not in ("daily", "weekly", "monthly"):
         period_type = "monthly"
@@ -8556,6 +8584,10 @@ def get_biller_accuracy_summary(
             )
         }
 
+    history_site = normalize_site_name(history_site) or "all"
+    if normalize_text(session.get("role")).lower() != "admin" and session.get("site"):
+        history_site = normalize_site_name(session.get("site"))
+
     history_batches = batch_options
     if history_batch not in history_batches:
         history_batch = "all"
@@ -8568,7 +8600,7 @@ def get_biller_accuracy_summary(
             selected_project=history_project,
             selected_batch=history_batch,
             include_history=False,
-            selected_site=selected_site
+            selected_site=history_site
         )
         period_history = history_context["period_history"]
         history_project = history_context["selected_project"]
@@ -8580,6 +8612,8 @@ def get_biller_accuracy_summary(
         "period_history": period_history,
         "history_project": str(history_project),
         "history_period_type": history_period_type,
+        "history_site": history_site,
+        "history_sites": site_options,
         "batch_options": batch_options,
         "selected_batch": selected_batch,
         "history_batches": history_batches if include_history else batch_options,
@@ -8624,20 +8658,24 @@ def biller_accuracy_monitoring():
     history_period_type = normalize_text(request.args.get("history_period")).lower() or "monthly"
     selected_batch = normalize_text(request.args.get("batch_no")) or "all"
     history_batch = normalize_text(request.args.get("history_batch_no")) or "all"
+    history_site = normalize_site_name(request.args.get("history_site")) or "all"
     if role == "biller":
         context = get_biller_accuracy_summary(
             session.get("username", ""), allowed_ids or [], period_type,
             selected_period, selected_project, history_project=history_project,
             history_period_type=history_period_type, selected_batch=selected_batch,
             history_batch=history_batch,
-            selected_site=normalize_site_name(request.args.get("site")) or "all"
+            selected_site=normalize_site_name(request.args.get("site")) or "all",
+            history_site=history_site
         )
     else:
         context = build_accuracy_context(
             allowed_project_ids=allowed_ids, selected_project=selected_project,
             period_type=period_type, selected_period=selected_period,
             history_project=history_project, history_period_type=history_period_type,
-            selected_batch=selected_batch, history_batch=history_batch
+            selected_batch=selected_batch, history_batch=history_batch,
+            selected_site=normalize_site_name(request.args.get("site")) or "all",
+            history_site=history_site
         )
     # Keep one authoritative context dictionary. build_accuracy_context()
     # already includes format_accuracy; passing it again as an explicit
