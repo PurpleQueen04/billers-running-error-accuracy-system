@@ -4281,11 +4281,13 @@ def build_dashboard_graph_context(allowed_project_ids=None, username=None, site_
             if selected_id not in visible_ids:
                 selected_project = "all"
 
-        graph_sites = sorted({
-            site for pid, values in project_site_map.items()
-            if allowed_set is None or pid in allowed_set
-            for site in values
-        }, key=str.casefold)
+        graph_sites = (
+            [account_site] if account_site else sorted({
+                site for pid, values in project_site_map.items()
+                if allowed_set is None or pid in allowed_set
+                for site in values
+            }, key=str.casefold)
+        )
 
         # The dashboard graph can contain many years of imported rows.
         # Aggregate inside the database instead of materializing every row
@@ -7418,7 +7420,8 @@ def build_accuracy_context(
     include_history=True,
     min_record_date=None,
     selected_site="all",
-    history_site="all"
+    history_site="all",
+    use_request_site=True
 ):
     if period_type not in ("daily", "weekly", "monthly"):
         period_type = "monthly"
@@ -7429,7 +7432,7 @@ def build_accuracy_context(
     history_batch = normalize_batch_no(history_batch) or "all"
     below_batch = normalize_batch_no(below_batch) or "all"
 
-    if selected_site == "all":
+    if selected_site == "all" and use_request_site:
         selected_site = normalize_site_name(request.args.get("site")) or "all"
     # Non-admin accounts are restricted to their assigned Site.
     if normalize_text(session.get("role")).lower() != "admin" and session.get("site"):
@@ -8027,7 +8030,8 @@ def build_accuracy_context(
             below_category=below_category,
             selected_batch=history_batch,
             include_history=False,
-            selected_site=history_site
+            selected_site=history_site,
+            use_request_site=False
         )
         period_history = history_context["period_history"]
         history_project = history_context["selected_project"]
