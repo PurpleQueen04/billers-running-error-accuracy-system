@@ -10211,9 +10211,11 @@ def ensure_project_site_schema():
     with db() as con:
         if is_postgres():
             con.execute("SELECT pg_advisory_xact_lock(746283)")
+            con.execute("ALTER TABLE projects ADD COLUMN IF NOT EXISTS site TEXT")
             con.execute("ALTER TABLE error_records ADD COLUMN IF NOT EXISTS site TEXT")
             con.execute("ALTER TABLE accuracy_records ADD COLUMN IF NOT EXISTS site TEXT")
         else:
+            add_column_if_missing(con, "projects", "site", "TEXT")
             add_column_if_missing(con, "error_records", "site", "TEXT")
             add_column_if_missing(con, "accuracy_records", "site", "TEXT")
 
