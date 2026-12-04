@@ -161,7 +161,7 @@
                         <th>USERNAME</th>
                         <th>ROLE</th>
                         <th>ASSIGNED PROJECTS</th>
-                        <th>SITES</th>
+                        <th>SITE</th>
                         <th>STATUS</th>
                         <th>DATE CREATED</th>
                         {% if current_role == "admin" %}
@@ -218,7 +218,7 @@
                             </td>
 
                             <td class="comment-cell">
-                                {{ account.sites or '—' }}
+                                {{ account.site or 'Not Set' }}
                             </td>
 
                             <td>
@@ -249,6 +249,7 @@
                                         data-display-name="{{ account.display_name }}"
                                         data-username="{{ account.username }}"
                                         data-role="{{ account.role|lower }}"
+                                        data-site="{{ account.site if account.role != 'ADMIN' else '' }}"
                                         data-project-ids="{{ account.assigned_project_ids|tojson|forceescape }}"
                                     >
                                         <i class="fa-solid fa-pen"></i>
@@ -364,6 +365,16 @@
                 </select>
             </div>
 
+            <div class="form-group" id="createSiteGroup">
+                <label for="new_site">Site</label>
+                <select id="new_site" name="site">
+                    <option value="">Select Site</option>
+                    <option value="Manila">Manila</option>
+                    <option value="Leyte">Leyte</option>
+                </select>
+                <small class="form-help">Choose the single site this account can access. Admin accounts automatically have access to both sites.</small>
+            </div>
+
             <div class="form-group">
                 <label for="new_password">Password</label>
                 <input type="password" id="new_password" name="password" minlength="6" autocomplete="new-password" required>
@@ -473,6 +484,16 @@
                     <option value="supervisor">Supervisor</option>
                     <option value="biller">Biller</option>
                 </select>
+            </div>
+
+            <div class="form-group" id="editSiteGroup">
+                <label for="edit_site">Site</label>
+                <select name="site" id="edit_site">
+                    <option value="">Select Site</option>
+                    <option value="Manila">Manila</option>
+                    <option value="Leyte">Leyte</option>
+                </select>
+                <small class="form-help">Choose one site for this account. Admin accounts have access to both sites.</small>
             </div>
 
             <div class="form-group">
@@ -674,6 +695,8 @@ document.addEventListener("DOMContentLoaded", function () {
     const displayNameInput = document.getElementById("edit_display_name");
     const usernameInput = document.getElementById("edit_username");
     const roleInput = document.getElementById("edit_role");
+    const siteInput = document.getElementById("edit_site");
+    const editSiteGroup = document.getElementById("editSiteGroup");
     const passwordInput = document.getElementById("edit_password");
 
     const projectCheckboxes = document.querySelectorAll(
@@ -688,6 +711,7 @@ document.addEventListener("DOMContentLoaded", function () {
             const displayName = this.dataset.displayName;
             const username = this.dataset.username;
             const role = this.dataset.role;
+            const site = this.dataset.site || "";
 
             let assignedProjectIds = [];
 
@@ -711,6 +735,7 @@ document.addEventListener("DOMContentLoaded", function () {
             displayNameInput.value = displayName;
             usernameInput.value = username;
             roleInput.value = role;
+            if (siteInput) siteInput.value = site;
 
             passwordInput.value = "";
 
@@ -755,13 +780,11 @@ document.addEventListener("DOMContentLoaded", function () {
         if (!projectGroup) return;
 
         if (roleInput.value === "admin") {
-
             projectGroup.style.display = "none";
-
+            if (editSiteGroup) editSiteGroup.style.display = "none";
         } else {
-
             projectGroup.style.display = "";
-
+            if (editSiteGroup) editSiteGroup.style.display = "";
         }
 
     }
@@ -799,11 +822,15 @@ document.addEventListener("DOMContentLoaded", function () {
     // CREATE ACCOUNT MODAL: show project selection for assigned-project roles.
     const createRole = document.getElementById("new_role");
     const createProjectGroup = document.getElementById("createProjectAssignmentGroup");
+    const createSiteGroup = document.getElementById("createSiteGroup");
+    const createSiteInput = document.getElementById("new_site");
     const createModal = document.getElementById("createAccountModal");
 
     function updateCreateProjectVisibility() {
         if (!createRole || !createProjectGroup) return;
         createProjectGroup.style.display = createRole.value === "admin" ? "none" : "";
+        if (createSiteGroup) createSiteGroup.style.display = createRole.value === "admin" ? "none" : "";
+        if (createRole.value === "admin" && createSiteInput) createSiteInput.value = "";
         document.querySelectorAll(".create-project-checkbox").forEach(function (checkbox) {
             checkbox.required = false;
         });
