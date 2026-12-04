@@ -1,5 +1,34 @@
 {% extends "base.html" %}
-{% block title %}Biller Accuracy Monitoring{% endblock %}
+{% block title %}Biller Accuracy Monitoring
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const periodType = document.getElementById("period");
+  const periodSelect = document.getElementById("date");
+  const optionsByType = {{ period_options_by_type|default({})|tojson }};
+
+  if (!periodType || !periodSelect) return;
+
+  periodType.addEventListener("change", function () {
+    const options = optionsByType[periodType.value] || [];
+    const previousValue = periodSelect.value;
+    periodSelect.replaceChildren();
+
+    options.forEach(function (period) {
+      const option = document.createElement("option");
+      option.value = period;
+      option.textContent = period;
+      periodSelect.appendChild(option);
+    });
+
+    if (options.includes(previousValue)) {
+      periodSelect.value = previousValue;
+    } else if (options.length) {
+      periodSelect.value = options[options.length - 1];
+    }
+  });
+});
+</script>
+{% endblock %}
 {% block page_heading %}Biller Accuracy Monitoring{% endblock %}
 {% block content %}
 <div class="page-header"><div><h1>Biller Accuracy Monitoring</h1><p>View accuracy summary and historical performance using independent filters.</p></div><span class="section-tag">{{ role|upper }} VIEW</span></div>
