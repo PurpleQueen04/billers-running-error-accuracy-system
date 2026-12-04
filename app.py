@@ -873,6 +873,7 @@ def init_db():
                     password_hash TEXT NOT NULL,
                     role TEXT NOT NULL DEFAULT 'biller',
                     display_name TEXT,
+                    site TEXT,
                     active INTEGER NOT NULL DEFAULT 1,
                     created_at TEXT
                 )
@@ -885,10 +886,14 @@ def init_db():
                     password_hash TEXT NOT NULL,
                     role TEXT NOT NULL DEFAULT 'biller',
                     display_name TEXT,
+                    site TEXT,
                     active INTEGER NOT NULL DEFAULT 1,
                     created_at TEXT
                 )
             """)
+
+        # Keep existing local databases compatible with the per-account Site field.
+        add_column_if_missing(con, "users", "site", "TEXT")
 
         # -------------------------------------------------
         # USERS ROLE CONSTRAINT (PostgreSQL)
