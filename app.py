@@ -1283,6 +1283,27 @@ def init_db():
             )
         """)
 
+        # Backfill accounts only when their assigned projects unambiguously
+        # identify one site. Shared-project accounts with both sites remain
+        # unset until Admin chooses their account site.
+        con.execute("""
+            UPDATE users
+            SET site = (
+                SELECT MIN(ps.site)
+                FROM user_projects up
+                INNER JOIN project_sites ps ON ps.project_id = up.project_id
+                WHERE up.user_id = users.id
+            )
+            WHERE LOWER(COALESCE(role, '')) <> 'admin'
+              AND (site IS NULL OR TRIM(site) = '')
+              AND (
+                  SELECT COUNT(DISTINCT ps.site)
+                  FROM user_projects up
+                  INNER JOIN project_sites ps ON ps.project_id = up.project_id
+                  WHERE up.user_id = users.id
+              ) = 1
+        """)
+
         # -------------------------------------------------
         # ACCURACY IMPORT LOOKUP INDEX
         # Speeds up the existing-row lookup by sheet and
@@ -10194,26 +10215,6 @@ def ensure_project_site_schema():
             add_column_if_missing(con, "error_records", "site", "TEXT")
             add_column_if_missing(con, "accuracy_records", "site", "TEXT")
 
-        # Backfill accounts only when their assigned projects unambiguously
-        # identify one site. Shared-project accounts with both sites remain
-        # unset until Admin chooses their account site.
-        con.execute("""
-            UPDATE users
-            SET site = (
-                SELECT MIN(ps.site)
-                FROM user_projects up
-                INNER JOIN project_sites ps ON ps.project_id = up.project_id
-                WHERE up.user_id = users.id
-            )
-            WHERE LOWER(COALESCE(role, '')) <> 'admin'
-              AND (site IS NULL OR TRIM(site) = '')
-              AND (
-                  SELECT COUNT(DISTINCT ps.site)
-                  FROM user_projects up
-                  INNER JOIN project_sites ps ON ps.project_id = up.project_id
-                  WHERE up.user_id = users.id
-              ) = 1
-        """)
 
         con.execute("""
             CREATE TABLE IF NOT EXISTS project_sites (
