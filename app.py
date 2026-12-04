@@ -7397,6 +7397,10 @@ def build_accuracy_context(
     if history_period_type not in ("daily", "weekly", "monthly"):
         history_period_type = "monthly"
 
+    selected_batch = normalize_batch_no(selected_batch) or "all"
+    history_batch = normalize_batch_no(history_batch) or "all"
+    below_batch = normalize_batch_no(below_batch) or "all"
+
     if selected_site == "all":
         selected_site = normalize_site_name(request.args.get("site")) or "all"
 
