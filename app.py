@@ -7409,6 +7409,9 @@ def build_accuracy_context(
 
     if selected_site == "all":
         selected_site = normalize_site_name(request.args.get("site")) or "all"
+    # Non-admin accounts are restricted to their assigned Site.
+    if normalize_text(session.get("role")).lower() != "admin" and session.get("site"):
+        selected_site = normalize_site_name(session.get("site"))
 
     
     # -----------------------------------------------------
