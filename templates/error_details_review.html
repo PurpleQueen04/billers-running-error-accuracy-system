@@ -1,40 +1,61 @@
 {% extends "base.html" %}
-{% block title %}Error Details Review
+{% block title %}Error Details Review{% endblock %}
+{% block head %}
 <style>
-/* Compact controls, scoped only to Error Details Review. */
 .error-details-review-page .filter-bar {
-    align-items: flex-end;
-    gap: 10px;
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: end;
+    gap: 9px 12px;
 }
 .error-details-review-page .filter-bar .filter-group {
-    min-width: 125px;
+    min-width: 0 !important;
+    width: 100%;
+}
+.error-details-review-page .filter-bar .filter-group label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 11px;
 }
 .error-details-review-page .filter-bar .filter-group input,
 .error-details-review-page .filter-bar .filter-group select {
-    height: 34px;
-    min-height: 34px;
-    padding: 6px 9px;
-    font-size: 11px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 32px !important;
+    min-height: 32px !important;
+    padding: 5px 8px !important;
+    font-size: 11px !important;
 }
-.error-details-review-page .filter-bar .filter-group[style*="min-width:220px"] {
-    min-width: 180px !important;
-    flex: 0 1 220px !important;
+.error-details-review-page .filter-bar .filter-search-group {
+    grid-column: span 2;
 }
-.error-details-review-page .filter-bar .btn {
-    min-height: 31px;
-    padding: 6px 11px;
-    font-size: 11px;
+.error-details-review-page .filter-bar .filter-actions {
+    grid-column: span 2;
+    display: flex;
+    align-items: end;
+    gap: 6px;
+}
+.error-details-review-page .filter-bar .filter-actions .btn {
+    min-height: 30px !important;
+    padding: 5px 10px !important;
+    font-size: 11px !important;
     line-height: 1.2;
 }
-@media (max-width: 650px) {
-    .error-details-review-page .filter-bar .filter-group,
-    .error-details-review-page .filter-bar .filter-group[style*="min-width:220px"] {
-        min-width: 100% !important;
-        flex: 1 1 100% !important;
+@media (max-width: 900px) {
+    .error-details-review-page .filter-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 560px) {
+    .error-details-review-page .filter-bar {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .error-details-review-page .filter-bar .filter-search-group,
+    .error-details-review-page .filter-bar .filter-actions {
+        grid-column: auto;
     }
 }
 </style>
-</div>
 {% endblock %}
 {% block content %}
 <div class="error-details-review-page">
@@ -53,8 +74,8 @@
 <div class="filter-group"><label>Biller Explanation</label><select name="biller_status"><option value="all">All</option><option value="pending" {% if biller_status == 'pending' %}selected{% endif %}>Pending</option><option value="submitted" {% if biller_status == 'submitted' %}selected{% endif %}>Submitted</option></select></div>
 <div class="filter-group"><label>QC Explanation</label><select name="qc_status"><option value="all">All</option><option value="pending" {% if qc_status == 'pending' %}selected{% endif %}>Pending</option><option value="submitted" {% if qc_status == 'submitted' %}selected{% endif %}>Submitted</option></select></div>
 <div class="filter-group"><label>Verified Error</label><select name="verified_status"><option value="all">All</option><option value="PENDING" {% if verified_status == 'PENDING' %}selected{% endif %}>Pending</option><option value="Y" {% if verified_status == 'Y' %}selected{% endif %}>Y</option><option value="N" {% if verified_status == 'N' %}selected{% endif %}>N</option></select></div>
-<div class="filter-group" style="min-width:220px;flex:1"><label>Search</label><input type="search" name="q" value="{{ search_text }}" placeholder="PRO, biller, error, explanation..."></div>
-<div class="filter-group" style="align-self:flex-end"><button type="submit" class="btn btn-primary">Apply Filters</button> <a href="{{ url_for('error_details_review') }}" class="btn btn-secondary">Clear</a></div>
+<div class="filter-group filter-search-group"><label>Search</label><input type="search" name="q" value="{{ search_text }}" placeholder="PRO, biller, error, explanation..."></div>
+<div class="filter-group filter-actions"><button type="submit" class="btn btn-primary">Apply Filters</button> <a href="{{ url_for('error_details_review') }}" class="btn btn-secondary">Clear</a></div>
 </form></div>
 <div class="content-card"><div class="section-heading"><div><h2>All Error Records</h2><p>Page {{ page }} of {{ total_pages }} · {{ page_size }} records per page</p></div><span class="section-tag">{{ total_records }} Records</span></div>
 {% if records %}<div class="table-container"><table class="data-table">
