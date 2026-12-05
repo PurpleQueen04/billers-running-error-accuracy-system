@@ -1,6 +1,43 @@
 {% extends "base.html" %}
-{% block title %}Error Details Review{% endblock %}
+{% block title %}Error Details Review
+<style>
+/* Compact controls, scoped only to Error Details Review. */
+.error-details-review-page .filter-bar {
+    align-items: flex-end;
+    gap: 10px;
+}
+.error-details-review-page .filter-bar .filter-group {
+    min-width: 125px;
+}
+.error-details-review-page .filter-bar .filter-group input,
+.error-details-review-page .filter-bar .filter-group select {
+    height: 34px;
+    min-height: 34px;
+    padding: 6px 9px;
+    font-size: 11px;
+}
+.error-details-review-page .filter-bar .filter-group[style*="min-width:220px"] {
+    min-width: 180px !important;
+    flex: 0 1 220px !important;
+}
+.error-details-review-page .filter-bar .btn {
+    min-height: 31px;
+    padding: 6px 11px;
+    font-size: 11px;
+    line-height: 1.2;
+}
+@media (max-width: 650px) {
+    .error-details-review-page .filter-bar .filter-group,
+    .error-details-review-page .filter-bar .filter-group[style*="min-width:220px"] {
+        min-width: 100% !important;
+        flex: 1 1 100% !important;
+    }
+}
+</style>
+</div>
+{% endblock %}
 {% block content %}
+<div class="error-details-review-page">
 <div class="page-header"><div><h1>Error Details Review</h1><p>Read-only monitoring of all imported error records and Biller/QC explanations.</p></div><span class="section-tag">READ ONLY</span></div>
 <div class="stats-grid">
 <div class="stat-card"><div class="stat-card-top"><span class="stat-label">Matching Records</span></div><div class="stat-value">{{ total_records }}</div><div class="stat-description">Records matching selected filters</div></div>
