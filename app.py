@@ -7184,12 +7184,10 @@ def accuracy_period_key(value, period_type, month_value=None):
         # If record_date is absent but MONTH is present, monthly summaries
         # can still include the row without inventing a specific day.
         if period_type == "monthly" and raw_month:
-            for fmt in ("%Y-%m", "%b - %y", "%B - %y", "%b %y", "%B %y"):
-                try:
-                    month_date = datetime.strptime(raw_month, fmt).date()
-                    return month_date.strftime("%Y-%m")
-                except (TypeError, ValueError):
-                    continue
+            year_month = _cached_accuracy_year_month(raw_month)
+            if year_month:
+                year, month = year_month
+                return date(year, month, 1).strftime("%Y-%m")
 
     if not parsed:
         return None
@@ -7355,8 +7353,10 @@ def get_accuracy_records(project_ids=None, start_date=None):
                 batch_no,
                 site
             FROM accuracy_records
-            WHERE record_date IS NOT NULL
-              AND TRIM(record_date) != ''
+            WHERE (
+                (record_date IS NOT NULL AND TRIM(record_date) != '')
+                OR (month IS NOT NULL AND TRIM(month) != '')
+            )
         """
 
         params = ()
