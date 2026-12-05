@@ -50,9 +50,24 @@
 .error-details-review-page .filter-bar .verified-filter { grid-area: verified; }
 .error-details-review-page .filter-bar .filter-actions {
     grid-area: actions;
-    display: flex;
-    align-items: end;
-    gap: 6px;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-start;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+}
+.error-details-review-page .filter-bar .filter-actions > .btn {
+    display: inline-flex !important;
+    flex: 0 0 auto !important;
+    align-items: center;
+    justify-content: center;
+    width: auto !important;
+    min-width: max-content;
+    margin: 0 !important;
+    white-space: nowrap;
 }
 .error-details-review-page .filter-bar .filter-actions .btn {
     min-height: 30px !important;
