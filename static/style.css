@@ -2564,3 +2564,41 @@ input[type="radio"] {
     line-height: 1;
     white-space: nowrap;
 }
+
+
+/* Tighter Admin Dashboard metric cards in the right-hand sidebar. */
+.dashboard-stats-column .admin-stats-grid {
+    gap: 5px;
+}
+.dashboard-stats-column .admin-stats-grid .stat-card {
+    padding: 6px 9px;
+    gap: 1px;
+    border-radius: 8px;
+}
+.dashboard-stats-column .admin-stats-grid .stat-card-top {
+    gap: 6px;
+    min-height: 18px;
+}
+.dashboard-stats-column .admin-stats-grid .stat-icon {
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    border-radius: 6px;
+    font-size: 11px;
+}
+.dashboard-stats-column .admin-stats-grid .stat-label {
+    font-size: 8px;
+    letter-spacing: .2px;
+    line-height: 1.15;
+}
+.dashboard-stats-column .admin-stats-grid .stat-value {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.1;
+}
+.dashboard-stats-column .admin-stats-grid .stat-description,
+.dashboard-stats-column .admin-stats-grid .stat-subtitle {
+    margin: 0;
+    font-size: 8px;
+    line-height: 1.15;
+}
