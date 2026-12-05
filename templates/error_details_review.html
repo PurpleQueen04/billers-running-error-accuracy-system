@@ -161,8 +161,8 @@
 <div class="filter-group filter-search-group"><label>Search</label><input type="search" name="q" value="{{ search_text }}" placeholder="PRO, biller, error, explanation..."></div>
 <div class="filter-group filter-actions"><button type="submit" class="btn btn-primary">Apply Filters</button> <a href="{{ url_for('error_details_review') }}" class="btn btn-secondary">Clear</a></div>
 </form></div>
-<div class="content-card"><div class="section-heading"><div><h2>All Error Records</h2><p>Page {{ page }} of {{ total_pages }} · {{ page_size }} records per page</p></div><span class="section-tag">{{ total_records }} Records</span></div>
-<div class="top-pagination"><span>Showing {{ records|length }} of {{ total_records }} matching records</span><div class="pagination-actions">{% set top_query_args = request.args.to_dict() %}{% if page > 1 %}{% set _ = top_query_args.update({'page': page - 1}) %}<a class="btn btn-secondary" href="{{ url_for('error_details_review', **top_query_args) }}">Previous</a>{% endif %}{% if page < total_pages %}{% set _ = top_query_args.update({'page': page + 1}) %}<a class="btn btn-primary" href="{{ url_for('error_details_review', **top_query_args) }}">Next</a>{% endif %}</div></div>
+<div class="content-card" id="all-error-records"><div class="section-heading"><div><h2>All Error Records</h2><p>Page {{ page }} of {{ total_pages }} · {{ page_size }} records per page</p></div><span class="section-tag">{{ total_records }} Records</span></div>
+<div class="top-pagination"><span>Showing {{ records|length }} of {{ total_records }} matching records</span><div class="pagination-actions">{% set top_query_args = request.args.to_dict() %}{% if page > 1 %}{% set _ = top_query_args.update({'page': page - 1}) %}<a class="btn btn-secondary" href="{{ url_for('error_details_review', **top_query_args) }}#all-error-records">Previous</a>{% endif %}{% if page < total_pages %}{% set _ = top_query_args.update({'page': page + 1}) %}<a class="btn btn-primary" href="{{ url_for('error_details_review', **top_query_args) }}#all-error-records">Next</a>{% endif %}</div></div>
 {% if records %}<div class="table-container"><table class="data-table">
 <thead><tr><th>PRO</th><th>PROJECT</th><th>SITE</th><th>BILLED DATE</th><th>USERNAME</th><th>BILLER NAME</th><th>ERROR DETAILS</th><th>BILLER EXPLANATION</th><th>BILLER STATUS</th><th>QC EXPLANATION</th><th>QC STATUS</th><th>VERIFIED ERROR</th><th>QC NAME</th></tr></thead>
 <tbody>{% for r in records %}{% set has_biller = r.biller_comment and r.biller_comment|trim %}{% set has_qc = r.qc_explanation and r.qc_explanation|trim %}<tr>
@@ -173,7 +173,7 @@
 <td>{{ r.verified_error or 'Pending' }}</td><td>{{ r.qc_name or '—' }}</td></tr>{% endfor %}</tbody></table></div>
 {% else %}<div class="empty-state"><h3>No Error Records Found</h3><p>Try changing the selected filters.</p></div>{% endif %}
 <div class="table-footer" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span>Showing {{ records|length }} of {{ total_records }} matching records</span><div style="display:flex;gap:8px">{% set query_args = request.args.to_dict() %}
-{% if page > 1 %}{% set _ = query_args.update({'page': page - 1}) %}<a class="btn btn-secondary" href="{{ url_for('error_details_review', **query_args) }}">Previous</a>{% endif %}
-{% if page < total_pages %}{% set _ = query_args.update({'page': page + 1}) %}<a class="btn btn-secondary" href="{{ url_for('error_details_review', **query_args) }}">Next</a>{% endif %}</div></div>
+{% if page > 1 %}{% set _ = query_args.update({'page': page - 1}) %}<a class="btn btn-secondary" href="{{ url_for('error_details_review', **query_args) }}#all-error-records">Previous</a>{% endif %}
+{% if page < total_pages %}{% set _ = query_args.update({'page': page + 1}) %}<a class="btn btn-secondary" href="{{ url_for('error_details_review', **query_args) }}#all-error-records">Next</a>{% endif %}</div></div>
 </div>
 {% endblock %}
