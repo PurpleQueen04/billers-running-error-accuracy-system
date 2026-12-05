@@ -6737,7 +6737,6 @@ def admin_errors():
                 END,
                 billed_date DESC,
                 record_key DESC
-            LIMIT 250
         """
 
         records = con.execute(
