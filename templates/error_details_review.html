@@ -139,12 +139,51 @@
     .error-details-review-page table.data-table th,
     .error-details-review-page table.data-table td { padding: 4px 3px !important; }
 }
+/* Match the compact summary-card sizing used on Project Management. */
+.review-stats-grid {
+    gap: 8px !important;
+    margin-bottom: 16px !important;
+}
+.review-stats-grid .stat-card {
+    min-height: 0 !important;
+    padding: 9px 12px !important;
+    border-radius: 8px !important;
+}
+.review-stats-grid .stat-card-top {
+    gap: 6px !important;
+    margin-bottom: 3px !important;
+}
+.review-stats-grid .stat-label {
+    font-size: 10px !important;
+    line-height: 1.2 !important;
+}
+.review-stats-grid .stat-icon {
+    width: 25px !important;
+    height: 25px !important;
+    min-width: 25px !important;
+    font-size: 11px !important;
+}
+.review-stats-grid .stat-value {
+    margin: 1px 0 !important;
+    font-size: 20px !important;
+    line-height: 1.15 !important;
+}
+.review-stats-grid .stat-description {
+    margin-top: 2px !important;
+    font-size: 9px !important;
+    line-height: 1.25 !important;
+}
+@media (max-width: 640px) {
+    .review-stats-grid { gap: 6px !important; }
+    .review-stats-grid .stat-card { padding: 8px !important; }
+    .review-stats-grid .stat-value { font-size: 18px !important; }
+}
 </style>
 {% endblock %}
 {% block content %}
 <div class="error-details-review-page">
 <div class="page-header"><div><h1>Error Details Review</h1><p>Read-only monitoring of all imported error records and Biller/QC explanations.</p></div><span class="section-tag">READ ONLY</span></div>
-<div class="stats-grid">
+<div class="stats-grid review-stats-grid">
 <div class="stat-card"><div class="stat-card-top"><span class="stat-label">Matching Records</span></div><div class="stat-value">{{ total_records }}</div><div class="stat-description">Records matching selected filters</div></div>
 <div class="stat-card"><div class="stat-card-top"><span class="stat-label">Biller Explanation Pending</span></div><div class="stat-value">{{ pending_biller }}</div><div class="stat-description">No Biller Comment submitted</div></div>
 <div class="stat-card"><div class="stat-card-top"><span class="stat-label">QC Explanation Pending</span></div><div class="stat-value">{{ pending_qc }}</div><div class="stat-description">No QC Explanation submitted</div></div>
