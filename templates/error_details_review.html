@@ -55,6 +55,58 @@
         grid-column: auto;
     }
 }
+
+/* Keep the full review table within the viewport and wrap long explanations. */
+.error-details-review-page .table-container {
+    overflow-x: hidden !important;
+    width: 100%;
+}
+.error-details-review-page table.data-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed;
+    font-size: 10px;
+}
+.error-details-review-page table.data-table th,
+.error-details-review-page table.data-table td {
+    padding: 6px 5px !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    vertical-align: top;
+    line-height: 1.3 !important;
+}
+.error-details-review-page table.data-table th {
+    font-size: 9px;
+}
+.error-details-review-page table.data-table .comment-cell,
+.error-details-review-page table.data-table .error-details-cell {
+    min-width: 0 !important;
+    max-width: none !important;
+    white-space: pre-wrap !important;
+}
+.error-details-review-page .top-pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 10px 0 14px;
+}
+.error-details-review-page .top-pagination .pagination-actions {
+    display: flex;
+    gap: 7px;
+}
+.error-details-review-page .top-pagination .btn {
+    padding: 6px 10px;
+    font-size: 11px;
+}
+@media (max-width: 900px) {
+    .error-details-review-page table.data-table { font-size: 9px; }
+    .error-details-review-page table.data-table th { font-size: 8px; }
+    .error-details-review-page table.data-table th,
+    .error-details-review-page table.data-table td { padding: 4px 3px !important; }
+}
 </style>
 {% endblock %}
 {% block content %}
@@ -78,6 +130,7 @@
 <div class="filter-group filter-actions"><button type="submit" class="btn btn-primary">Apply Filters</button> <a href="{{ url_for('error_details_review') }}" class="btn btn-secondary">Clear</a></div>
 </form></div>
 <div class="content-card"><div class="section-heading"><div><h2>All Error Records</h2><p>Page {{ page }} of {{ total_pages }} · {{ page_size }} records per page</p></div><span class="section-tag">{{ total_records }} Records</span></div>
+<div class="top-pagination"><span>Showing {{ records|length }} of {{ total_records }} matching records</span><div class="pagination-actions">{% set top_query_args = request.args.to_dict() %}{% if page > 1 %}{% set _ = top_query_args.update({'page': page - 1}) %}<a class="btn btn-secondary" href="{{ url_for('error_details_review', **top_query_args) }}">Previous</a>{% endif %}{% if page < total_pages %}{% set _ = top_query_args.update({'page': page + 1}) %}<a class="btn btn-primary" href="{{ url_for('error_details_review', **top_query_args) }}">Next</a>{% endif %}</div></div>
 {% if records %}<div class="table-container"><table class="data-table">
 <thead><tr><th>PRO</th><th>PROJECT</th><th>SITE</th><th>BILLED DATE</th><th>USERNAME</th><th>BILLER NAME</th><th>ERROR DETAILS</th><th>BILLER EXPLANATION</th><th>BILLER STATUS</th><th>QC EXPLANATION</th><th>QC STATUS</th><th>VERIFIED ERROR</th><th>QC NAME</th></tr></thead>
 <tbody>{% for r in records %}{% set has_biller = r.biller_comment and r.biller_comment|trim %}{% set has_qc = r.qc_explanation and r.qc_explanation|trim %}<tr>
