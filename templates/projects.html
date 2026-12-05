@@ -1,6 +1,50 @@
 
 {% extends "base.html" %}
 
+{% block head %}
+<style>
+/* Compact project summary cards without changing the project table layout. */
+.projects-stats-grid {
+    gap: 8px !important;
+    margin-bottom: 16px !important;
+}
+.projects-stats-grid .stat-card {
+    min-height: 0 !important;
+    padding: 9px 12px !important;
+    border-radius: 8px !important;
+}
+.projects-stats-grid .stat-card-top {
+    gap: 6px !important;
+    margin-bottom: 3px !important;
+}
+.projects-stats-grid .stat-label {
+    font-size: 10px !important;
+    line-height: 1.2 !important;
+}
+.projects-stats-grid .stat-icon {
+    width: 25px !important;
+    height: 25px !important;
+    min-width: 25px !important;
+    font-size: 11px !important;
+}
+.projects-stats-grid .stat-value {
+    margin: 1px 0 !important;
+    font-size: 20px !important;
+    line-height: 1.15 !important;
+}
+.projects-stats-grid .stat-description {
+    margin-top: 2px !important;
+    font-size: 9px !important;
+    line-height: 1.25 !important;
+}
+@media (max-width: 640px) {
+    .projects-stats-grid { gap: 6px !important; }
+    .projects-stats-grid .stat-card { padding: 8px !important; }
+    .projects-stats-grid .stat-value { font-size: 18px !important; }
+}
+</style>
+{% endblock %}
+
 {% block content %}
 
 <!-- PAGE HEADER -->
@@ -22,7 +66,7 @@
 
 
 <!-- SUMMARY -->
-<div class="stats-grid">
+<div class="stats-grid projects-stats-grid">
 
     <div class="stat-card">
         <div class="stat-card-top">
