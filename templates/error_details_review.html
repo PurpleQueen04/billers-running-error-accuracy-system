@@ -1,40 +1,61 @@
 {% extends "base.html" %}
-{% block title %}Error Details Review
+{% block title %}Error Details Review{% endblock %}
+{% block head %}
 <style>
-/* Compact controls, scoped only to Error Details Review. */
 .error-details-review-page .filter-bar {
-    align-items: flex-end;
-    gap: 10px;
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: end;
+    gap: 9px 12px;
 }
 .error-details-review-page .filter-bar .filter-group {
-    min-width: 125px;
+    min-width: 0 !important;
+    width: 100%;
+}
+.error-details-review-page .filter-bar .filter-group label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 11px;
 }
 .error-details-review-page .filter-bar .filter-group input,
 .error-details-review-page .filter-bar .filter-group select {
-    height: 34px;
-    min-height: 34px;
-    padding: 6px 9px;
-    font-size: 11px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 32px !important;
+    min-height: 32px !important;
+    padding: 5px 8px !important;
+    font-size: 11px !important;
 }
-.error-details-review-page .filter-bar .filter-group[style*="min-width:220px"] {
-    min-width: 180px !important;
-    flex: 0 1 220px !important;
+.error-details-review-page .filter-bar .filter-search-group {
+    grid-column: span 2;
 }
-.error-details-review-page .filter-bar .btn {
-    min-height: 31px;
-    padding: 6px 11px;
-    font-size: 11px;
+.error-details-review-page .filter-bar .filter-actions {
+    grid-column: span 2;
+    display: flex;
+    align-items: end;
+    gap: 6px;
+}
+.error-details-review-page .filter-bar .filter-actions .btn {
+    min-height: 30px !important;
+    padding: 5px 10px !important;
+    font-size: 11px !important;
     line-height: 1.2;
 }
-@media (max-width: 650px) {
-    .error-details-review-page .filter-bar .filter-group,
-    .error-details-review-page .filter-bar .filter-group[style*="min-width:220px"] {
-        min-width: 100% !important;
-        flex: 1 1 100% !important;
+@media (max-width: 900px) {
+    .error-details-review-page .filter-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 560px) {
+    .error-details-review-page .filter-bar {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .error-details-review-page .filter-bar .filter-search-group,
+    .error-details-review-page .filter-bar .filter-actions {
+        grid-column: auto;
     }
 }
 </style>
-</div>
 {% endblock %}
 {% block content %}
 <div class="error-details-review-page">
