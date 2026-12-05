@@ -89,7 +89,10 @@
             font-size: 13px;
         }
         .admin-error-filter-control.site-filter select {
-            width: 135px;
+            width: 125px;
+        }
+        .admin-error-filter-control.date-filter select {
+            width: 145px;
         }
         .admin-error-search {
             display: flex;
@@ -138,6 +141,16 @@
                     <option value="all" {% if selected_site == 'all' %}selected{% endif %}>All Sites</option>
                     {% for site in sites %}
                         <option value="{{ site }}" {% if selected_site == site %}selected{% endif %}>{{ site }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="admin-error-filter-control date-filter">
+                <label for="dateFilter">Available Dates</label>
+                <select id="dateFilter" name="date" onchange="this.form.submit()">
+                    <option value="">All Dates</option>
+                    {% for date in dates %}
+                        <option value="{{ date }}" {% if selected_date == date %}selected{% endif %}>{{ date }}</option>
                     {% endfor %}
                 </select>
             </div>
