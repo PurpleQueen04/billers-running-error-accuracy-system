@@ -2,6 +2,20 @@
 {% block title %}Error Details Review{% endblock %}
 {% block head %}
 <style>
+.error-details-review-page .filter-note {
+    margin: 0 0 14px;
+    padding: 9px 12px;
+    border: 1px solid var(--border-color, rgba(128, 128, 128, .25));
+    border-left: 3px solid #43c59e;
+    border-radius: 6px;
+    background: rgba(67, 197, 158, .07);
+    color: var(--text-secondary, inherit);
+    font-size: 11px;
+    line-height: 1.45;
+}
+.error-details-review-page .filter-note strong {
+    color: var(--text-primary, inherit);
+}
 .error-details-review-page .filter-bar {
     display: grid !important;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -117,7 +131,8 @@
 <div class="stat-card"><div class="stat-card-top"><span class="stat-label">Biller Explanation Pending</span></div><div class="stat-value">{{ pending_biller }}</div><div class="stat-description">No Biller Comment submitted</div></div>
 <div class="stat-card"><div class="stat-card-top"><span class="stat-label">QC Explanation Pending</span></div><div class="stat-value">{{ pending_qc }}</div><div class="stat-description">No QC Explanation submitted</div></div>
 </div>
-<div class="content-card"><div class="section-heading"><div><h2>Filters</h2><p>All records are included by default, including records with pending explanations.</p></div></div>
+<div class="content-card filters-card"><div class="section-heading"><div><h2>Filters</h2><p>Refine the records shown below.</p></div></div>
+<div class="filter-note"><strong>Default view:</strong> Showing all imported error records, including those with pending Biller or QC explanations. Use the filters below only when you want to narrow the results.</div>
 <form method="GET" action="{{ url_for('error_details_review') }}" class="filter-bar">
 <div class="filter-group"><label>Project</label><select name="project_id"><option value="">All Projects</option>{% for p in projects %}<option value="{{ p.id }}" {% if selected_project_id == p.id|string %}selected{% endif %}>{{ p.project_name }}</option>{% endfor %}</select></div>
 <div class="filter-group"><label>Site</label><select name="site"><option value="all">All Sites</option>{% for s in sites %}<option value="{{ s }}" {% if selected_site|lower == s|lower %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
