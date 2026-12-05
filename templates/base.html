@@ -87,6 +87,10 @@
                     <span>Error Records</span>
                 </a>
 
+                <a href="/error-details-review" class="nav-link {% if request.path == '/error-details-review' %}active{% endif %}">
+                    <span class="nav-icon">▤</span><span>Error Details Review</span>
+                </a>
+
                 <a href="/admin/billers-below-90"
                    class="nav-link {% if request.path.startswith('/admin/billers-below-90') %}active{% endif %}">
                     <span class="nav-icon">↘</span>
@@ -149,6 +153,10 @@
                    class="nav-link {% if request.path.startswith('/qc/error-details') %}active{% endif %}">
                     <span class="nav-icon">▤</span>
                     <span>Error Details</span>
+                </a>
+
+                <a href="/error-details-review" class="nav-link {% if request.path == '/error-details-review' %}active{% endif %}">
+                    <span class="nav-icon">▤</span><span>Error Details Review</span>
                 </a>
 
                 <a href="/qc/biller-accuracy" class="nav-link {% if request.path == '/qc/biller-accuracy' %}active{% endif %}"><span class="nav-icon">↗</span><span>Biller Accuracy Monitoring</span></a>

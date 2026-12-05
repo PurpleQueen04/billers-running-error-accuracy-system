@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Error Details Review{% endblock %}
+{% block content %}
+<div class="page-header"><div><h1>Error Details Review</h1><p>Read-only monitoring of all imported error records and Biller/QC explanations.</p></div><span class="section-tag">READ ONLY</span></div>
+<div class="stats-grid">
+<div class="stat-card"><div class="stat-card-top"><span class="stat-label">Matching Records</span></div><div class="stat-value">{{ total_records }}</div><div class="stat-description">Records matching selected filters</div></div>
+<div class="stat-card"><div class="stat-card-top"><span class="stat-label">Biller Explanation Pending</span></div><div class="stat-value">{{ pending_biller }}</div><div class="stat-description">No Biller Comment submitted</div></div>
+<div class="stat-card"><div class="stat-card-top"><span class="stat-label">QC Explanation Pending</span></div><div class="stat-value">{{ pending_qc }}</div><div class="stat-description">No QC Explanation submitted</div></div>
+</div>
+<div class="content-card"><div class="section-heading"><div><h2>Filters</h2><p>All records are included by default, including records with pending explanations.</p></div></div>
+<form method="GET" action="{{ url_for('error_details_review') }}" class="filter-bar">
+<div class="filter-group"><label>Project</label><select name="project_id"><option value="">All Projects</option>{% for p in projects %}<option value="{{ p.id }}" {% if selected_project_id == p.id|string %}selected{% endif %}>{{ p.project_name }}</option>{% endfor %}</select></div>
+<div class="filter-group"><label>Site</label><select name="site"><option value="all">All Sites</option>{% for s in sites %}<option value="{{ s }}" {% if selected_site|lower == s|lower %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+<div class="filter-group"><label>Billed Date</label><select name="date"><option value="">All Dates</option>{% for d in dates %}<option value="{{ d }}" {% if selected_date == d %}selected{% endif %}>{{ d }}</option>{% endfor %}</select></div>
+<div class="filter-group"><label>Biller</label><select name="biller"><option value="">All Billers</option>{% for b in billers %}<option value="{{ b.biller_value }}" {% if selected_biller == b.biller_value %}selected{% endif %}>{{ b.biller_name or b.username or b.biller_value }}{% if b.username %} ({{ b.username }}){% endif %}</option>{% endfor %}</select></div>
+<div class="filter-group"><label>Biller Explanation</label><select name="biller_status"><option value="all">All</option><option value="pending" {% if biller_status == 'pending' %}selected{% endif %}>Pending</option><option value="submitted" {% if biller_status == 'submitted' %}selected{% endif %}>Submitted</option></select></div>
+<div class="filter-group"><label>QC Explanation</label><select name="qc_status"><option value="all">All</option><option value="pending" {% if qc_status == 'pending' %}selected{% endif %}>Pending</option><option value="submitted" {% if qc_status == 'submitted' %}selected{% endif %}>Submitted</option></select></div>
+<div class="filter-group"><label>Verified Error</label><select name="verified_status"><option value="all">All</option><option value="PENDING" {% if verified_status == 'PENDING' %}selected{% endif %}>Pending</option><option value="Y" {% if verified_status == 'Y' %}selected{% endif %}>Y</option><option value="N" {% if verified_status == 'N' %}selected{% endif %}>N</option></select></div>
+<div class="filter-group" style="min-width:220px;flex:1"><label>Search</label><input type="search" name="q" value="{{ search_text }}" placeholder="PRO, biller, error, explanation..."></div>
+<div class="filter-group" style="align-self:flex-end"><button type="submit" class="btn btn-primary">Apply Filters</button> <a href="{{ url_for('error_details_review') }}" class="btn btn-secondary">Clear</a></div>
+</form></div>
+<div class="content-card"><div class="section-heading"><div><h2>All Error Records</h2><p>Page {{ page }} of {{ total_pages }} · {{ page_size }} records per page</p></div><span class="section-tag">{{ total_records }} Records</span></div>
+{% if records %}<div class="table-container"><table class="data-table">
+<thead><tr><th>PRO</th><th>PROJECT</th><th>SITE</th><th>BILLED DATE</th><th>USERNAME</th><th>BILLER NAME</th><th>ERROR DETAILS</th><th>BILLER EXPLANATION</th><th>BILLER STATUS</th><th>QC EXPLANATION</th><th>QC STATUS</th><th>VERIFIED ERROR</th><th>QC NAME</th></tr></thead>
+<tbody>{% for r in records %}{% set has_biller = r.biller_comment and r.biller_comment|trim %}{% set has_qc = r.qc_explanation and r.qc_explanation|trim %}<tr>
+<td class="text-primary">{{ r.pro or '—' }}</td><td>{{ r.project_name or '—' }}</td><td>{{ r.site or '—' }}</td><td>{{ r.billed_date or '—' }}</td><td>{{ r.username or '—' }}</td><td>{{ r.biller_name or '—' }}</td>
+<td class="error-details-cell">{{ r.error_details or '—' }}</td><td class="comment-cell" style="white-space:pre-wrap;min-width:220px">{{ r.biller_comment or '—' }}</td>
+<td>{% if has_biller %}<span class="status-badge status-success">Submitted</span>{% else %}<span class="status-badge status-warning">Pending</span>{% endif %}</td>
+<td class="comment-cell" style="white-space:pre-wrap;min-width:220px">{{ r.qc_explanation or '—' }}</td><td>{% if has_qc %}<span class="status-badge status-success">Submitted</span>{% else %}<span class="status-badge status-warning">Pending</span>{% endif %}</td>
+<td>{{ r.verified_error or 'Pending' }}</td><td>{{ r.qc_name or '—' }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<div class="empty-state"><h3>No Error Records Found</h3><p>Try changing the selected filters.</p></div>{% endif %}
+<div class="table-footer" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span>Showing {{ records|length }} of {{ total_records }} matching records</span><div style="display:flex;gap:8px">{% set query_args = request.args.to_dict() %}
+{% if page > 1 %}{% set _ = query_args.update({'page': page - 1}) %}<a class="btn btn-secondary" href="{{ url_for('error_details_review', **query_args) }}">Previous</a>{% endif %}
+{% if page < total_pages %}{% set _ = query_args.update({'page': page + 1}) %}<a class="btn btn-secondary" href="{{ url_for('error_details_review', **query_args) }}">Next</a>{% endif %}</div></div>
+</div>
+{% endblock %}
