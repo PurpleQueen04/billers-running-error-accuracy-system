@@ -19,6 +19,7 @@
 .error-details-review-page .filter-bar {
     display: grid !important;
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas: "project site billed search" "biller qc verified actions";
     align-items: end;
     gap: 9px 12px;
 }
@@ -40,11 +41,15 @@
     padding: 5px 8px !important;
     font-size: 11px !important;
 }
-.error-details-review-page .filter-bar .filter-search-group {
-    grid-column: span 2;
-}
+.error-details-review-page .filter-bar .project-filter { grid-area: project; }
+.error-details-review-page .filter-bar .site-filter { grid-area: site; }
+.error-details-review-page .filter-bar .date-filter { grid-area: billed; }
+.error-details-review-page .filter-bar .filter-search-group { grid-area: search; }
+.error-details-review-page .filter-bar .biller-filter { grid-area: biller; }
+.error-details-review-page .filter-bar .qc-filter { grid-area: qc; }
+.error-details-review-page .filter-bar .verified-filter { grid-area: verified; }
 .error-details-review-page .filter-bar .filter-actions {
-    grid-column: span 2;
+    grid-area: actions;
     display: flex;
     align-items: end;
     gap: 6px;
@@ -58,15 +63,13 @@
 @media (max-width: 900px) {
     .error-details-review-page .filter-bar {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-areas: "project site" "billed search" "biller qc" "verified actions";
     }
 }
 @media (max-width: 560px) {
     .error-details-review-page .filter-bar {
         grid-template-columns: minmax(0, 1fr);
-    }
-    .error-details-review-page .filter-bar .filter-search-group,
-    .error-details-review-page .filter-bar .filter-actions {
-        grid-column: auto;
+        grid-template-areas: "project" "site" "billed" "search" "biller" "qc" "verified" "actions";
     }
 }
 
@@ -134,12 +137,12 @@
 <div class="content-card filters-card"><div class="section-heading"><div><h2>Filters</h2><p>Refine the records shown below.</p></div></div>
 <div class="filter-note"><strong>Default view:</strong> Showing all imported error records, including those with pending Biller or QC explanations. Use the filters below only when you want to narrow the results.</div>
 <form method="GET" action="{{ url_for('error_details_review') }}" class="filter-bar">
-<div class="filter-group"><label>Project</label><select name="project_id"><option value="">All Projects</option>{% for p in projects %}<option value="{{ p.id }}" {% if selected_project_id == p.id|string %}selected{% endif %}>{{ p.project_name }}</option>{% endfor %}</select></div>
-<div class="filter-group"><label>Site</label><select name="site"><option value="all">All Sites</option>{% for s in sites %}<option value="{{ s }}" {% if selected_site|lower == s|lower %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
-<div class="filter-group"><label>Billed Date</label><select name="date"><option value="">All Dates</option>{% for d in dates %}<option value="{{ d }}" {% if selected_date == d %}selected{% endif %}>{{ d }}</option>{% endfor %}</select></div>
-<div class="filter-group"><label>Biller Explanation</label><select name="biller_status"><option value="all">All</option><option value="pending" {% if biller_status == 'pending' %}selected{% endif %}>Pending</option><option value="submitted" {% if biller_status == 'submitted' %}selected{% endif %}>Submitted</option></select></div>
-<div class="filter-group"><label>QC Explanation</label><select name="qc_status"><option value="all">All</option><option value="pending" {% if qc_status == 'pending' %}selected{% endif %}>Pending</option><option value="submitted" {% if qc_status == 'submitted' %}selected{% endif %}>Submitted</option></select></div>
-<div class="filter-group"><label>Verified Error</label><select name="verified_status"><option value="all">All</option><option value="PENDING" {% if verified_status == 'PENDING' %}selected{% endif %}>Pending</option><option value="Y" {% if verified_status == 'Y' %}selected{% endif %}>Y</option><option value="N" {% if verified_status == 'N' %}selected{% endif %}>N</option></select></div>
+<div class="filter-group project-filter"><label>Project</label><select name="project_id"><option value="">All Projects</option>{% for p in projects %}<option value="{{ p.id }}" {% if selected_project_id == p.id|string %}selected{% endif %}>{{ p.project_name }}</option>{% endfor %}</select></div>
+<div class="filter-group site-filter"><label>Site</label><select name="site"><option value="all">All Sites</option>{% for s in sites %}<option value="{{ s }}" {% if selected_site|lower == s|lower %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+<div class="filter-group date-filter"><label>Billed Date</label><select name="date"><option value="">All Dates</option>{% for d in dates %}<option value="{{ d }}" {% if selected_date == d %}selected{% endif %}>{{ d }}</option>{% endfor %}</select></div>
+<div class="filter-group biller-filter"><label>Biller Explanation</label><select name="biller_status"><option value="all">All</option><option value="pending" {% if biller_status == 'pending' %}selected{% endif %}>Pending</option><option value="submitted" {% if biller_status == 'submitted' %}selected{% endif %}>Submitted</option></select></div>
+<div class="filter-group qc-filter"><label>QC Explanation</label><select name="qc_status"><option value="all">All</option><option value="pending" {% if qc_status == 'pending' %}selected{% endif %}>Pending</option><option value="submitted" {% if qc_status == 'submitted' %}selected{% endif %}>Submitted</option></select></div>
+<div class="filter-group verified-filter"><label>Verified Errors</label><select name="verified_status"><option value="all">All</option><option value="PENDING" {% if verified_status == 'PENDING' %}selected{% endif %}>Pending</option><option value="Y" {% if verified_status == 'Y' %}selected{% endif %}>Y</option><option value="N" {% if verified_status == 'N' %}selected{% endif %}>N</option></select></div>
 <div class="filter-group filter-search-group"><label>Search</label><input type="search" name="q" value="{{ search_text }}" placeholder="PRO, biller, error, explanation..."></div>
 <div class="filter-group filter-actions"><button type="submit" class="btn btn-primary">Apply Filters</button> <a href="{{ url_for('error_details_review') }}" class="btn btn-secondary">Clear</a></div>
 </form></div>
