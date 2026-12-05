@@ -6678,6 +6678,7 @@ def admin_errors():
 
     selected_project_id = normalize_text(request.args.get("project_id"))
     selected_site = normalize_site_name(request.args.get("site")) or "all"
+    selected_date = normalize_text(request.args.get("date"))
 
     with db() as con:
 
@@ -6697,16 +6698,39 @@ def admin_errors():
         if selected_project_id and selected_project_id not in valid_project_ids:
             selected_project_id = ""
 
+        # Build the available date list using the current Project and Site filters.
+        date_query = """
+            SELECT DISTINCT e.billed_date
+            FROM error_records e
+            WHERE e.billed_date IS NOT NULL
+              AND TRIM(e.billed_date) <> ''
+        """
+        date_params = []
+
+        if selected_project_id:
+            date_query += " AND e.project_id = ?"
+            date_params.append(int(selected_project_id))
+        if selected_site != "all":
+            date_query += " AND LOWER(TRIM(COALESCE(e.site, ''))) = LOWER(?)"
+            date_params.append(selected_site)
+
+        date_query += " ORDER BY e.billed_date DESC"
+        date_rows = con.execute(date_query, date_params).fetchall()
+        dates = [row["billed_date"] for row in date_rows]
+
+        if selected_date and selected_date not in dates:
+            selected_date = ""
+
         query = """
             SELECT
-                record_key,
-                billed_date,
-                week,
-                biller_name,
-                username,
-                pro,
-                source,
-                auditor,
+                e.record_key,
+                e.billed_date,
+                e.week,
+                e.biller_name,
+                e.username,
+                e.pro,
+                e.source,
+                e.auditor,
                 e.audit_type,
                 e.project_id,
                 p.project_name,
@@ -6724,26 +6748,26 @@ def admin_errors():
         if selected_site != "all":
             conditions.append("LOWER(TRIM(COALESCE(e.site, ''))) = LOWER(?)")
             params.append(selected_site)
+        if selected_date:
+            conditions.append("e.billed_date = ?")
+            params.append(selected_date)
+
         if conditions:
             query += " WHERE " + " AND ".join(conditions)
 
         query += """
             ORDER BY
                 CASE
-                    WHEN billed_date IS NULL
-                        OR billed_date = ''
+                    WHEN e.billed_date IS NULL
+                        OR e.billed_date = ''
                     THEN 1
                     ELSE 0
                 END,
-                billed_date DESC,
-                record_key DESC
-            LIMIT 250
+                e.billed_date DESC,
+                e.record_key DESC
         """
 
-        records = con.execute(
-            query,
-            params
-        ).fetchall()
+        records = con.execute(query, params).fetchall()
         sites = [row["site"] for row in con.execute(
             "SELECT DISTINCT site FROM project_sites ORDER BY site"
         ).fetchall()]
@@ -6754,6 +6778,8 @@ def admin_errors():
         projects=projects,
         selected_project_id=selected_project_id,
         selected_site=selected_site,
+        selected_date=selected_date,
+        dates=dates,
         sites=sites
     )
 

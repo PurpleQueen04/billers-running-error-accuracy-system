@@ -50,36 +50,114 @@
     </div>
 
 
-    <!-- SEARCH -->
-    <div class="filter-bar">
+    <!-- COMPACT FILTERS -->
+    <style>
+        .admin-error-filters {
+            display: flex;
+            align-items: flex-end;
+            flex-wrap: nowrap;
+            gap: 14px;
+            width: 100%;
+            margin-bottom: 18px;
+        }
+        .admin-error-filter-form {
+            display: flex;
+            align-items: flex-end;
+            flex: 0 1 auto;
+            flex-wrap: nowrap;
+            gap: 12px;
+            min-width: 0;
+            margin: 0;
+        }
+        .admin-error-filter-control {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            flex: 0 0 auto;
+        }
+        .admin-error-filter-control label,
+        .admin-error-search label {
+            margin: 0;
+            white-space: nowrap;
+            font-size: 12px;
+        }
+        .admin-error-filter-control select {
+            width: 165px;
+            min-width: 0;
+            height: 38px;
+            padding: 7px 28px 7px 10px;
+            font-size: 13px;
+        }
+        .admin-error-filter-control.site-filter select {
+            width: 125px;
+        }
+        .admin-error-filter-control.date-filter select {
+            width: 145px;
+        }
+        .admin-error-search {
+            display: flex;
+            flex: 1 1 260px;
+            flex-direction: column;
+            gap: 5px;
+            min-width: 180px;
+            max-width: 360px;
+        }
+        .admin-error-search input {
+            width: 100%;
+            height: 38px;
+            min-width: 0;
+            padding: 7px 10px;
+            font-size: 13px;
+        }
+        @media (max-width: 760px) {
+            .admin-error-filters,
+            .admin-error-filter-form {
+                flex-wrap: wrap;
+            }
+            .admin-error-search {
+                flex-basis: 100%;
+                max-width: none;
+            }
+        }
+    </style>
 
-        <form method="GET" action="{{ url_for('admin_errors') }}" class="filter-group">
-            <label for="projectFilter">Project</label>
-            <select
-                id="projectFilter"
-                name="project_id"
-                onchange="this.form.submit()"
-            >
-                <option value="">All Projects</option>
-                {% for project in projects %}
-                    <option
-                        value="{{ project.id }}"
-                        {% if selected_project_id == project.id|string %}selected{% endif %}
-                    >
-                        {{ project.project_name }}
-                    </option>
-                {% endfor %}
-            </select>
-            <label for="siteFilter">Site</label>
-            <select id="siteFilter" name="site" onchange="this.form.submit()">
-                <option value="all" {% if selected_site == 'all' %}selected{% endif %}>All Sites</option>
-                {% for site in sites %}<option value="{{ site }}" {% if selected_site == site %}selected{% endif %}>{{ site }}</option>{% endfor %}
-            </select>
+    <div class="admin-error-filters">
+        <form method="GET" action="{{ url_for('admin_errors') }}" class="admin-error-filter-form">
+            <div class="admin-error-filter-control">
+                <label for="projectFilter">Project</label>
+                <select id="projectFilter" name="project_id" onchange="this.form.submit()">
+                    <option value="">All Projects</option>
+                    {% for project in projects %}
+                        <option value="{{ project.id }}" {% if selected_project_id == project.id|string %}selected{% endif %}>
+                            {{ project.project_name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="admin-error-filter-control site-filter">
+                <label for="siteFilter">Site</label>
+                <select id="siteFilter" name="site" onchange="this.form.submit()">
+                    <option value="all" {% if selected_site == 'all' %}selected{% endif %}>All Sites</option>
+                    {% for site in sites %}
+                        <option value="{{ site }}" {% if selected_site == site %}selected{% endif %}>{{ site }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="admin-error-filter-control date-filter">
+                <label for="dateFilter">Available Dates</label>
+                <select id="dateFilter" name="date" onchange="this.form.submit()">
+                    <option value="">All Dates</option>
+                    {% for date in dates %}
+                        <option value="{{ date }}" {% if selected_date == date %}selected{% endif %}>{{ date }}</option>
+                    {% endfor %}
+                </select>
+            </div>
         </form>
 
-        <div class="filter-group search-group">
+        <div class="admin-error-search">
             <label for="recordSearch">Search Records</label>
-
             <input
                 type="search"
                 id="recordSearch"
@@ -87,7 +165,6 @@
                 autocomplete="off"
             >
         </div>
-
     </div>
 
 
