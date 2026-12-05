@@ -53,8 +53,8 @@
 <div class="filter-group"><label>Biller Explanation</label><select name="biller_status"><option value="all">All</option><option value="pending" {% if biller_status == 'pending' %}selected{% endif %}>Pending</option><option value="submitted" {% if biller_status == 'submitted' %}selected{% endif %}>Submitted</option></select></div>
 <div class="filter-group"><label>QC Explanation</label><select name="qc_status"><option value="all">All</option><option value="pending" {% if qc_status == 'pending' %}selected{% endif %}>Pending</option><option value="submitted" {% if qc_status == 'submitted' %}selected{% endif %}>Submitted</option></select></div>
 <div class="filter-group"><label>Verified Error</label><select name="verified_status"><option value="all">All</option><option value="PENDING" {% if verified_status == 'PENDING' %}selected{% endif %}>Pending</option><option value="Y" {% if verified_status == 'Y' %}selected{% endif %}>Y</option><option value="N" {% if verified_status == 'N' %}selected{% endif %}>N</option></select></div>
-<div class="filter-group" style="min-width:220px;flex:1"><label>Search</label><input type="search" name="q" value="{{ search_text }}" placeholder="PRO, biller, error, explanation..."></div>
-<div class="filter-group" style="align-self:flex-end"><button type="submit" class="btn btn-primary">Apply Filters</button> <a href="{{ url_for('error_details_review') }}" class="btn btn-secondary">Clear</a></div>
+<div class="filter-group filter-search-group"><label>Search</label><input type="search" name="q" value="{{ search_text }}" placeholder="PRO, biller, error, explanation..."></div>
+<div class="filter-group filter-actions"><button type="submit" class="btn btn-primary">Apply Filters</button> <a href="{{ url_for('error_details_review') }}" class="btn btn-secondary">Clear</a></div>
 </form></div>
 <div class="content-card"><div class="section-heading"><div><h2>All Error Records</h2><p>Page {{ page }} of {{ total_pages }} · {{ page_size }} records per page</p></div><span class="section-tag">{{ total_records }} Records</span></div>
 {% if records %}<div class="table-container"><table class="data-table">
