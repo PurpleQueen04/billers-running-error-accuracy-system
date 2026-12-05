@@ -6683,6 +6683,143 @@ def toggle_project(project_id):
 
 
 # =========================================================
+# ERROR DETAILS REVIEW
+# Read-only review of every imported error record and explanation status.
+# Admin sees all records; QC is limited to assigned projects.
+# =========================================================
+@app.route("/error-details-review")
+@login_required
+@role_required("admin", "qc")
+def error_details_review():
+    is_admin = normalize_text(session.get("role")).lower() == "admin"
+    allowed_project_ids = [] if is_admin else get_user_project_ids()
+    selected_project_id = normalize_text(request.args.get("project_id"))
+    selected_site = normalize_site_name(request.args.get("site")) or "all"
+    selected_date = normalize_text(request.args.get("date"))
+    selected_biller = normalize_text(request.args.get("biller"))
+    biller_status = normalize_text(request.args.get("biller_status")).lower() or "all"
+    qc_status = normalize_text(request.args.get("qc_status")).lower() or "all"
+    verified_status = normalize_text(request.args.get("verified_status")).upper() or "all"
+    search_text = normalize_text(request.args.get("q"))
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+    except (TypeError, ValueError):
+        page = 1
+    if biller_status not in ("all", "pending", "submitted"):
+        biller_status = "all"
+    if qc_status not in ("all", "pending", "submitted"):
+        qc_status = "all"
+    if verified_status not in ("all", "Y", "N", "PENDING"):
+        verified_status = "all"
+
+    page_size = 100
+    projects, sites, dates, billers, records = [], [], [], [], []
+    total_records = pending_biller = pending_qc = 0
+    total_pages = 1
+
+    with db() as con:
+        if is_admin:
+            projects = con.execute("SELECT id, project_name FROM projects ORDER BY project_name").fetchall()
+        elif allowed_project_ids:
+            ph = ", ".join(["?"] * len(allowed_project_ids))
+            projects = con.execute(f"SELECT id, project_name FROM projects WHERE id IN ({ph}) ORDER BY project_name", tuple(allowed_project_ids)).fetchall()
+
+        valid_project_ids = {str(row["id"]) for row in projects}
+        if selected_project_id and selected_project_id not in valid_project_ids:
+            selected_project_id = ""
+
+        scope_conditions, scope_params = [], []
+        if not is_admin:
+            if allowed_project_ids:
+                scope_conditions.append("e.project_id IN (" + ", ".join(["?"] * len(allowed_project_ids)) + ")")
+                scope_params.extend(allowed_project_ids)
+            else:
+                scope_conditions.append("1 = 0")
+        if selected_project_id:
+            scope_conditions.append("e.project_id = ?")
+            scope_params.append(int(selected_project_id))
+        if selected_site != "all":
+            scope_conditions.append("LOWER(TRIM(COALESCE(e.site, ''))) = LOWER(?)")
+            scope_params.append(selected_site)
+        scope_sql = " WHERE " + " AND ".join(scope_conditions) if scope_conditions else ""
+        scope_tail = " AND " if scope_sql else " WHERE "
+
+        sites = [r["site"] for r in con.execute(
+            "SELECT DISTINCT e.site FROM error_records e" + scope_sql + scope_tail +
+            "e.site IS NOT NULL AND TRIM(e.site) <> '' ORDER BY e.site", scope_params
+        ).fetchall()]
+        dates = [r["billed_date"] for r in con.execute(
+            "SELECT DISTINCT e.billed_date FROM error_records e" + scope_sql + scope_tail +
+            "e.billed_date IS NOT NULL AND TRIM(e.billed_date) <> '' ORDER BY e.billed_date DESC", scope_params
+        ).fetchall()]
+        billers = con.execute(
+            "SELECT DISTINCT COALESCE(NULLIF(TRIM(e.username), ''), e.biller_name) AS biller_value, e.biller_name, e.username "
+            "FROM error_records e" + scope_sql + scope_tail +
+            "(NULLIF(TRIM(e.username), '') IS NOT NULL OR NULLIF(TRIM(e.biller_name), '') IS NOT NULL) "
+            "ORDER BY e.biller_name, e.username", scope_params
+        ).fetchall()
+
+        conditions, params = list(scope_conditions), list(scope_params)
+        if selected_date:
+            conditions.append("e.billed_date = ?")
+            params.append(selected_date)
+        if selected_biller:
+            conditions.append("COALESCE(NULLIF(TRIM(e.username), ''), e.biller_name) = ?")
+            params.append(selected_biller)
+        if biller_status == "pending":
+            conditions.append("NULLIF(TRIM(COALESCE(e.biller_comment, '')), '') IS NULL")
+        elif biller_status == "submitted":
+            conditions.append("NULLIF(TRIM(COALESCE(e.biller_comment, '')), '') IS NOT NULL")
+        if qc_status == "pending":
+            conditions.append("NULLIF(TRIM(COALESCE(e.qc_explanation, '')), '') IS NULL")
+        elif qc_status == "submitted":
+            conditions.append("NULLIF(TRIM(COALESCE(e.qc_explanation, '')), '') IS NOT NULL")
+        if verified_status == "PENDING":
+            conditions.append("NULLIF(TRIM(COALESCE(e.verified_error, '')), '') IS NULL")
+        elif verified_status in ("Y", "N"):
+            conditions.append("UPPER(TRIM(COALESCE(e.verified_error, ''))) = ?")
+            params.append(verified_status)
+        if search_text:
+            conditions.append("(LOWER(COALESCE(e.pro, '')) LIKE LOWER(?) OR LOWER(COALESCE(e.username, '')) LIKE LOWER(?) "
+                              "OR LOWER(COALESCE(e.biller_name, '')) LIKE LOWER(?) OR LOWER(COALESCE(e.error_details, '')) LIKE LOWER(?) "
+                              "OR LOWER(COALESCE(e.biller_comment, '')) LIKE LOWER(?) OR LOWER(COALESCE(e.qc_explanation, '')) LIKE LOWER(?))")
+            term = "%" + search_text + "%"
+            params.extend([term] * 6)
+        where_sql = " WHERE " + " AND ".join(conditions) if conditions else ""
+
+        summary = con.execute(
+            "SELECT COUNT(*) AS total, "
+            "SUM(CASE WHEN NULLIF(TRIM(COALESCE(e.biller_comment, '')), '') IS NULL THEN 1 ELSE 0 END) AS pending_biller, "
+            "SUM(CASE WHEN NULLIF(TRIM(COALESCE(e.qc_explanation, '')), '') IS NULL THEN 1 ELSE 0 END) AS pending_qc "
+            "FROM error_records e LEFT JOIN projects p ON p.id = e.project_id" + where_sql, params
+        ).fetchone()
+        total_records = int(summary["total"] or 0)
+        pending_biller = int(summary["pending_biller"] or 0)
+        pending_qc = int(summary["pending_qc"] or 0)
+        total_pages = max(1, (total_records + page_size - 1) // page_size)
+        page = min(page, total_pages)
+
+        records = con.execute(
+            "SELECT e.record_key, e.billed_date, e.week, e.source, e.audit_type, e.biller_name, e.username, "
+            "e.pro, e.zb_field, e.error_details, e.verified_error, e.biller_comment, e.qc_explanation, "
+            "e.qc_name, e.updated_at, e.site, p.project_name "
+            "FROM error_records e LEFT JOIN projects p ON p.id = e.project_id" + where_sql +
+            " ORDER BY CASE WHEN e.billed_date IS NULL OR e.billed_date = '' THEN 1 ELSE 0 END, "
+            "e.billed_date DESC, e.username, e.pro LIMIT ? OFFSET ?",
+            params + [page_size, (page - 1) * page_size]
+        ).fetchall()
+
+    return render_template(
+        "error_details_review.html", records=records, projects=projects, sites=sites, dates=dates,
+        billers=billers, selected_project_id=selected_project_id, selected_site=selected_site,
+        selected_date=selected_date, selected_biller=selected_biller, biller_status=biller_status,
+        qc_status=qc_status, verified_status=verified_status, search_text=search_text,
+        page=page, page_size=page_size, total_pages=total_pages, total_records=total_records,
+        pending_biller=pending_biller, pending_qc=pending_qc, is_admin=is_admin
+    )
+
+
+# =========================================================
 # ADMIN ERROR RECORD LIST
 # Shows all records, including unassigned records.
 # =========================================================
