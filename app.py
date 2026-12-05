@@ -2564,6 +2564,8 @@ def import_error_sheet(
             imported_at = EXCLUDED.imported_at
     """
 
+    project_sites_to_record = set()
+
     for _, row in dataframe.iterrows():
         username = dataframe_value(row, columns["username"])
         pro = dataframe_value(row, columns["pro"])
@@ -2588,7 +2590,8 @@ def import_error_sheet(
         zb_field = dataframe_value(row, columns["zb_field"])
         error_details = dataframe_value(row, columns["error_details"])
         site = normalize_site_name(dataframe_value(row, columns["site"]))
-        record_project_site(con, project_id, site)
+        if site and project_id is not None:
+            project_sites_to_record.add((int(project_id), site))
         week = week_for_billed_date(billed_date_text)
 
         fingerprint_parts = [
@@ -2613,6 +2616,19 @@ def import_error_sheet(
 
     if batch:
         con.executemany(upsert_sql, batch)
+
+    # Persist each distinct Project/Site pair once per workbook instead of
+    # issuing one database round-trip for every imported error row.
+    if project_sites_to_record:
+        con.executemany(
+            """
+            INSERT INTO project_sites (project_id, site)
+            VALUES (?, ?)
+            ON CONFLICT (project_id, site) DO NOTHING
+            """,
+            sorted(project_sites_to_record)
+        )
+
     return imported
 
 
